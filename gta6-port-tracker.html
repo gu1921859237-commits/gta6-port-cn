@@ -58,7 +58,14 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .listbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 17px}.listbox h3{font-size:12.5px;margin-bottom:8px}
 .listbox ul{list-style:none}.listbox li{font-size:11px;padding:5px 0;border-bottom:1px dashed #202a3e;color:#aab5cb}.listbox li:last-child{border:none}
 .listbox a{color:#cfe0ff;text-decoration:none}.listbox a:hover{color:var(--cyan);text-decoration:underline}.listbox li span{color:var(--sub);font-size:10px}
-.src{font-size:10.5px;color:#7c8aa4;margin-top:15px}.src a{color:#9fb4d8;text-decoration:none;margin-right:12px}.src a:hover{color:var(--cyan)}
+.src{font-size:10.5px;color:#7c8aa4;margin-top:15px}
+/* 双模式：访客模式隐藏仅供本人查看的说明 */
+body.share-mode .owner-only{display:none !important}
+body:not(.share-mode) .share-only{display:none !important}
+body.share-mode .hero .stamp{display:none !important}
+.author{display:none;font-size:12px;color:var(--sub);margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.06)}
+body.share-mode .author{display:block}
+body.share-mode .hero .tag{display:none}.src a{color:#9fb4d8;text-decoration:none;margin-right:12px}.src a:hover{color:var(--cyan)}
 footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 @media(max-width:820px){.fb-grid,.grid,.two{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.thead{display:none}.rrow{grid-template-columns:22px 1fr 50px;grid-template-areas:"r n p" ". b b" ". f l"}.rk{grid-area:r}.rname{grid-area:n}.rpct{grid-area:p}.rbar{grid-area:b}.rfps{grid-area:f}.rlinks{grid-area:l;justify-content:flex-start}.sync{margin-left:0;width:100%}}
 </style>
@@ -68,22 +75,23 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 <div class="hero">
   <span class="tag">可分享 · 15 分钟自动更新 · 汉化按钮</span>
   <h1>GTA6 <span>PC 移植</span>中文实时看板</h1>
-  <p>数据来自 PortWatch 社区实测（每 3 小时刷新）。本页已内嵌完整数据快照，分享出去打开即看中文；联网时每 15 分钟自动尝试更新，失败则保留当前数据。</p>
-  <div class="stamp">数据时间 <b id="stamp">—</b> · <span id="stamp2">—</span></div>
+  <p class="owner-only">数据来自 PortWatch 社区实测（每 3 小时刷新）。本页已内嵌完整数据快照，分享出去打开即看中文；联网时每 15 分钟自动检测更新。</p>
+  <div class="stamp owner-only">数据时间 <b id="stamp">—</b> · <span id="stamp2">—</span></div>
+  <div class="author">整理分享 · <b style="color:var(--amber);font-weight:600">大白兔</b></div>
 </div>
 
 <div class="toolbar">
   <button class="btn primary" id="btnTrans">🌐 汉化按钮（翻译英文内容）</button>
   <button class="btn" id="btnRefresh">🔄 立即更新</button>
-  <span class="sync"><span class="live-dot" id="dot"></span><span id="syncTxt">等待更新…</span></span>
+  <span class="sync owner-only"><span class="live-dot" id="dot"></span><span id="syncTxt">等待更新…</span></span>
 </div>
 
-<div class="notice"><b>✅ 全中文内置：</b>无需网页嵌入，打开即见，不会白屏。<b>点「汉化按钮」</b>可把新闻标题、项目描述等英文内容翻译成中文，再点一次恢复原文。</div>
+<div class="notice owner-only"><b>✅ 全中文内置：</b>无需网页嵌入，打开即见，不会白屏。<b>点「汉化按钮」</b>可把新闻标题、项目描述等英文内容翻译成中文，再点一次恢复原文。</div>
 <div class="pin" id="pin" style="display:none"></div>
 
 <div class="kpis" id="kpis"></div>
 
-<div class="sec">实时排行榜 <small>社区实测分 · 每 15 分钟自动更新</small></div>
+<div class="sec">实时排行榜 <small class="owner-only">社区实测分 · 每 15 分钟自动更新</small><small class="share-only">数据每 15 分钟更新</small></div>
 <div class="board" id="board"></div>
 
 <div class="sec">社区反馈与入口 <small>全部可点击</small></div>
@@ -97,23 +105,26 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
   <div class="listbox"><h3>📰 社区头条（自动聚合）</h3><ul id="headlines"></ul></div>
 </div>
 
-<div class="sec">最新新闻 <small>点「汉化按钮」翻译标题 · 附原始报道链接</small></div>
+<div class="sec">最新新闻 <small class="owner-only">点「汉化按钮」翻译标题 · 附原始报道链接</small><small class="share-only">附原文链接</small></div>
 <div class="news" id="news"></div>
 
+<div class="owner-only">
 <div class="sec">说明 <small>分享与更新</small></div>
 <div class="listbox"><ul>
   <li><b>分享：</b>把本 HTML 文件发给别人，双击打开即可看到完整中文数据（无需服务器）。</li>
-  <li><b>自动更新：</b>打开的浏览器联网时，每 15 分钟尝试从多个公共代理拉取最新数据，成功即刷新，失败保留当前数据。</li>
-  <li><b>强制刷新数据文件：</b>在生成端运行 <code>python generate_tracker.py</code> 重新生成带最新快照的 HTML。</li>
+  <li><b>自动更新：</b>页面每 15 分钟检测同源 version.json，发现新数据会自动刷新。</li>
+  <li><b>强制刷新：</b>在生成端运行 <code>python generate_tracker.py</code> 重新生成。</li>
+  <li><b>两种模式：</b>本页为自己看版本；在网址后加 <code>?share=1</code> 即为访客版（署名大白兔，隐藏说明）。</li>
 </ul></div>
-
 <div class="src">数据源：
   <a href="https://portwatch-vi.xyz/data/community.json" target="_blank">community.json（榜单）</a>
   <a href="https://portwatch-vi.xyz/data/tracker.json" target="_blank">tracker.json（项目/新闻）</a>
   <a href="https://portwatch-vi.xyz/data/mods.json" target="_blank">mods.json（MOD）</a>
   <a href="https://portwatch-vi.xyz/" target="_blank">PortWatch 官网</a>
 </div>
-<footer>信息聚合可视化 · 非官方数据 · 内容勿用于非法用途</footer>
+</div>
+<footer class="owner-only">信息聚合可视化 · 非官方数据 · 内容勿用于非法用途</footer>
+<footer class="share-only" style="display:none">大白兔 整理分享</footer>
 </div>
 
 <script>
@@ -345,7 +356,18 @@ document.getElementById('btnTrans').addEventListener('click',function(){
 });
 document.getElementById('btnRefresh').addEventListener('click',function(){checkVersion(true)});
 
+/* ===== 双模式判定（本人 / 访客） ===== */
+function applyMode(){
+  var q=(location.search||'');
+  var isShare=/(^|[?&])share=(1|true|yes)(&|$)/.test(q) ||
+              /(^|[?&])mode=(share|public|guest)(&|$)/.test(q);
+  if(isShare){document.body.classList.add('share-mode')}
+  var f=document.querySelector('footer.share-only');
+  if(f){f.style.display=isShare?'block':'none'}
+}
+
 /* ===== 初始化 ===== */
+applyMode();
 renderAll();
 setDot('','每 15 分钟自动检测更新');
 setInterval(function(){checkVersion(false)},15*60*1000);
