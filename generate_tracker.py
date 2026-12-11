@@ -23,18 +23,20 @@ def fetch_all():
     out = {}
     for name, url in SOURCES.items():
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
+        raw = urllib.request.urlopen(req, timeout=8).read().decode("utf-8")
         open(os.path.join(HERE, name + ".json"), "w", encoding="utf-8").write(raw)
         out[name] = json.loads(raw)
         print(f"  [下载] {name}.json ({len(raw)} bytes)")
     return out
 
 
-def gtranslate_batch(texts, chunk=10, maxlen=3000):
+def gtranslate_batch(texts, chunk=10, maxlen=3000, budget_sec=90):
     """用 Google 翻译接口批量翻译（生成时执行，非浏览器端）。
-    返回 {原文: 译文} 字典。失败条目自动跳过。"""
+    返回 {原文: 译文} 字典。失败条目自动跳过。
+    带总时间预算：超过 budget_sec 立即停止，确保生成不被阻塞。"""
     result = {}
     pending = [t for t in texts if t and t.strip()]
+    deadline = time.time() + budget_sec
 
     def translate_group(group):
         SEP = " ||| "
@@ -58,8 +60,11 @@ def gtranslate_batch(texts, chunk=10, maxlen=3000):
                     pass
 
     i = 0
-    total_ok_prev = -1
+    fail_streak = 0
     while i < len(pending):
+        if time.time() > deadline:
+            print("  [翻译] 超出时间预算，跳过剩余条目")
+            break
         group = []
         length = 0
         while i < len(pending) and len(group) < chunk and length + len(pending[i]) < maxlen:
@@ -69,12 +74,25 @@ def gtranslate_batch(texts, chunk=10, maxlen=3000):
         if not group:
             group = [pending[i]]
             i += 1
+        ok = False
         for attempt in range(2):
             try:
+                before = len(result)
                 translate_group(group)
+                if len(result) > before or attempt >= 0:
+                    ok = True
                 break
             except Exception:
-                time.sleep(1.5)
+                time.sleep(1 + attempt)
+        if ok:
+            fail_streak = 0
+            time.sleep(0.3)      # 批间间隔
+        else:
+            fail_streak += 1
+            time.sleep(1)
+            if fail_streak >= 3:  # 连续失败说明被限流，停止本轮
+                print("  [翻译] 连续失败，本轮中止（保留已翻译部分）")
+                break
     return result
 
 
@@ -92,6 +110,12 @@ def collect_english(snap):
     for x in snap["tracker"].get("efforts") or []:
         if x.get("summary"):
             arr.append(x["summary"])
+        for h in (x.get("highlights") or []):
+            if h:
+                arr.append(h)
+        for b in (x.get("blockers") or []):
+            if b:
+                arr.append(b)
     for m in snap["mods"].get("mods") or []:
         d = (m.get("gh") or {}).get("description")
         if d:
@@ -178,6 +202,34 @@ body.share-mode .hero .stamp{display:none !important}
 body.share-mode .author{display:block}
 body.share-mode .hero .tag{display:none}.src a{color:#9fb4d8;text-decoration:none;margin-right:12px}.src a:hover{color:var(--cyan)}
 footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
+/* ===== 双栏布局 + 右侧社区声音 ===== */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:16px;align-items:start}
+.main{min-width:0}
+.sidebar{position:sticky;top:14px;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 30px);overflow-y:auto;scrollbar-width:thin;padding-right:2px}
+.sidebar::-webkit-scrollbar{width:5px}.sidebar::-webkit-scrollbar-thumb{background:#2a3549;border-radius:3px}
+.sb-title{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;position:sticky;top:0;background:var(--bg);padding:5px 0;z-index:2}
+.sb-title small{font-size:9.5px;color:var(--sub);font-weight:400;margin-left:auto}
+.voice{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:11px 13px;transition:.2s}
+.voice:hover{border-color:#354665}
+.vh{display:flex;align-items:center;gap:6px;margin-bottom:7px;flex-wrap:wrap}
+.vt{font-size:9px;padding:1px 7px;border-radius:8px;font-weight:700;letter-spacing:.3px}
+.vt-pin{background:rgba(255,184,0,.15);color:var(--amber);border:1px solid rgba(255,184,0,.32)}
+.vt-test{background:rgba(0,212,255,.13);color:var(--cyan);border:1px solid rgba(0,212,255,.3)}
+.vt-mod{background:rgba(46,213,115,.13);color:var(--green);border:1px solid rgba(46,213,115,.3)}
+.vt-auth{background:rgba(165,91,255,.13);color:var(--purple);border:1px solid rgba(165,91,255,.3)}
+.vname{font-size:10.5px;color:#cfd8e8;font-weight:600}
+.vtext{font-size:11.3px;color:#b3bfd4;line-height:1.55}
+.vsrc{font-size:9px;color:var(--sub);margin-top:8px;padding-top:7px;border-top:1px dashed #202a3e;line-height:1.5}
+.vsrc b{color:#9fb0cc;font-weight:600}
+.vsrc a{color:var(--cyan);text-decoration:none}
+.vsrc a:hover{text-decoration:underline}
+.vempty{font-size:10.5px;color:var(--sub);padding:14px;text-align:center}
+@media(max-width:980px){
+  .layout{grid-template-columns:1fr}
+  .sidebar{position:static;max-height:none;overflow:visible;margin-top:4px}
+  .sb-title{position:static}
+}
+
 @media(max-width:820px){.fb-grid,.grid,.two{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.thead{display:none}.rrow{grid-template-columns:22px 1fr 50px;grid-template-areas:"r n p" ". b b" ". f l"}.rk{grid-area:r}.rname{grid-area:n}.rpct{grid-area:p}.rbar{grid-area:b}.rfps{grid-area:f}.rlinks{grid-area:l;justify-content:flex-start}.sync{margin-left:0;width:100%}}
 </style>
 </head>
@@ -192,13 +244,15 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 </div>
 
 <div class="toolbar">
-  <button class="btn primary" id="btnTrans">🌐 汉化按钮（翻译英文内容）</button>
+  <button class="btn primary on" id="btnTrans">🌐 中文（点此看原文）</button>
   <button class="btn" id="btnRefresh">🔄 立即更新</button>
   <span class="sync owner-only"><span class="live-dot" id="dot"></span><span id="syncTxt">等待更新…</span></span>
 </div>
 
-<div class="notice owner-only"><b>✅ 全中文内置：</b>无需网页嵌入，打开即见，不会白屏。<b>点「汉化按钮」</b>可把新闻标题、项目描述等英文内容翻译成中文，再点一次恢复原文。</div>
-<div class="pin" id="pin" style="display:none"></div>
+<div class="notice owner-only"><b>✅ 全中文内置：</b>无需网页嵌入，打开即见，不会白屏。<b>已默认中文显示</b>；点右上按钮可切换查看英文原文。</div>
+
+<div class="layout">
+<div class="main">
 
 <div class="kpis" id="kpis"></div>
 
@@ -216,8 +270,17 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
   <div class="listbox"><h3>📰 社区头条（自动聚合）</h3><ul id="headlines"></ul></div>
 </div>
 
-<div class="sec">最新新闻 <small class="owner-only">点「汉化按钮」翻译标题 · 附原始报道链接</small><small class="share-only">附原文链接</small></div>
+<div class="sec">最新新闻 <small class="owner-only">已自动翻译 · 附原始报道链接</small><small class="share-only">附原文链接</small></div>
 <div class="news" id="news"></div>
+
+</div><!-- /main -->
+
+<aside class="sidebar">
+  <div class="sb-title">📣 社区声音 <small>测试者 / 作者 / 热点</small></div>
+  <div id="voices"></div>
+</aside>
+
+</div><!-- /layout -->
 
 <div class="owner-only">
 <div class="sec">说明 <small>分享与更新</small></div>
@@ -279,7 +342,7 @@ function translateOf(t){
 }
 
 /* ===== 汉化状态 ===== */
-var cnMode=false;
+var cnMode=true;   /* 默认中文（预翻译已内嵌，无需点击） */
 function displayText(t){
   if(!t)return '';
   if(!cnMode)return esc(t);
@@ -379,8 +442,10 @@ function renderNews(){
   document.getElementById('news').innerHTML=h;
 }
 function renderPin(){
+  var el=document.getElementById('pin');
+  if(!el)return;   /* 顶部置顶条已整合进右侧「社区声音」 */
   var p=DATA.pinned;
-  if(p&&p.show){var el=document.getElementById('pin');el.style.display='block';el.innerHTML='<b>📌 '+esc(p.name)+' 置顶：</b> '+displayText(p.text)}
+  if(p&&p.show){el.style.display='block';el.innerHTML='<b>📌 '+esc(p.name)+' 置顶：</b> '+displayText(p.text)}
 }
 function renderFb(){
   var S='https://portwatch-vi.xyz';
@@ -394,6 +459,74 @@ function renderFb(){
   ];
   document.getElementById('fb').innerHTML=items.map(function(i){return '<a class="fb" href="'+i[0]+'" target="_blank" rel="noopener"><b>'+i[1]+'</b><span>'+i[2]+'</span></a>'}).join('');
 }
+function renderVoices(){
+  var S='https://portwatch-vi.xyz';
+  var V=[];
+
+  /* ① 置顶评论（PortWatch 官方置顶） */
+  var p=DATA.pinned;
+  if(p&&p.show&&p.text){
+    V.push({t:'pin',tag:'📌 置顶评论',name:p.name||'PortWatch',
+      text:p.text,srcLabel:'来源：PortWatch 置顶评论',srcUrl:S+'/'});
+  }
+
+  /* ② 测试者实测反馈（取前3个构建的社区实测统计） */
+  var builds=DATA.community.builds||{}, arr=[];
+  for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)arr.push({k:k,b:b,s:s})}
+  arr.sort(function(x,y){return y.s-x.s});
+  arr.slice(0,3).forEach(function(it){
+    var b=it.b, g=b.gta||{};
+    var parts=[];
+    if(b.worksShare!=null)parts.push('可用率 '+Math.round(b.worksShare*100)+'%');
+    if(b.crashesPerHour!=null){
+      var c=b.crashesPerHour;
+      parts.push(c<0.1?'几乎不崩溃':(c.toFixed(2)+' 次崩溃/时'));
+    }
+    if(b.testers)parts.push(b.testers+' 名测试者');
+    if(b.reports)parts.push(b.reports+' 份报告');
+    var vend=Object.keys(b.byVendor||{}).map(function(x){return x==='AMD'?'A卡':x==='NVIDIA'?'N卡':x}).join(' / ');
+    var txt=parts.join(' · ')+(vend?(' · 平台：'+vend):'');
+    V.push({t:'test',tag:'🧪 测试者实测',name:b.name||it.k,
+      text:txt,srcLabel:'来源：PortWatch Lab 社区实测',
+      srcUrl:S+'/#lab-'+it.k,repo:b.repo});
+  });
+
+  /* ③ MOD 测试者投票（在哪些构建上实测通过） */
+  var mods=(DATA.mods.mods||[]).filter(function(m){
+    var w=(m.works||[]);
+    return w.length>0 && w[0].n>=2;
+  });
+  mods.slice(0,3).forEach(function(m){
+    var w=m.works[0];
+    var pct=Math.round(w.yes/w.n*100);
+    var gh=m.gh||{};
+    V.push({t:'mod',tag:'🔌 MOD 实测',name:m.name,
+      text:'在「'+(w.name||w.build)+'」上 '+w.yes+'/'+w.n+' 测试通过（'+pct+'%）'+(gh.stars?(' · ⭐ '+gh.stars):''),
+      srcLabel:'来源：MOD 实测投票',srcUrl:S+'/mods/',repo:m.repo});
+  });
+
+  /* ④ 作者自述（项目 README 要点） */
+  var effs=(DATA.tracker.efforts||[]).filter(function(x){return (x.highlights||[]).length>0});
+  effs.slice(0,3).forEach(function(x){
+    var h=(x.highlights||[])[0]||'';
+    V.push({t:'auth',tag:'💬 作者说明',name:x.name||x.id,
+      text:h,srcLabel:'来源：项目作者自述',
+      srcUrl:repoUrl(x.repo)||S+'/',repo:x.repo});
+  });
+
+  var cls={pin:'vt-pin',test:'vt-test',mod:'vt-mod',auth:'vt-auth'};
+  var html=V.map(function(o){
+    var repoLink=o.repo?(' · <a href="'+esc(repoUrl(o.repo))+'" target="_blank" rel="noopener">仓库↗</a>'):'';
+    return '<div class="voice">'+
+      '<div class="vh"><span class="vt '+cls[o.t]+'">'+o.tag+'</span>'+
+      '<span class="vname">'+esc(o.name)+'</span></div>'+
+      '<div class="vtext">'+displayText(String(o.text||''))+'</div>'+
+      '<div class="vsrc"><b>'+esc(o.srcLabel)+'</b><a href="'+esc(o.srcUrl)+'" target="_blank" rel="noopener">查看↗</a>'+repoLink+'</div>'+
+      '</div>';
+  }).join('');
+  document.getElementById('voices').innerHTML=html||'<div class="vempty">暂无社区反馈数据</div>';
+}
+
 function collectEnglish(){
   var arr=[];
   (DATA.tracker.news||[]).forEach(function(n){arr.push(n.title);if(n.dek)arr.push(n.dek)});
@@ -404,7 +537,7 @@ function collectEnglish(){
   return arr;
 }
 function renderAll(){
-  renderKpis();renderBoard();renderProjects();renderMods();renderHeadlines();renderNews();renderPin();renderFb();
+  renderKpis();renderBoard();renderProjects();renderMods();renderHeadlines();renderNews();renderPin();renderFb();renderVoices();
   var u=(DATA.community.updated||'');
   document.getElementById('stamp').textContent=u.slice(0,16).replace('T',' ')+' UTC';
   document.getElementById('stamp2').textContent=((DATA.community.totals||{}).testers||0).toLocaleString()+' 名测试者 · '+((DATA.community.totals||{}).reports||0).toLocaleString()+' 份报告';
@@ -451,17 +584,12 @@ function setDot(state,txt){
 /* ===== 事件绑定 ===== */
 var transLoading=false;
 document.getElementById('btnTrans').addEventListener('click',function(){
-  if(transLoading)return;
   var btn=this;
-  if(!cnMode){
-    transLoading=true;btn.textContent='🌐 翻译中…';
-    var texts=collectEnglish();
-    apiTranslate(texts,function(){
-      cnMode=true;btn.classList.add('on');btn.textContent='🌐 恢复原文';
-      applyTranslation();transLoading=false;
-    });
+  if(cnMode){
+    cnMode=false;btn.classList.remove('on');btn.textContent='🌐 查看中文';
+    applyTranslation();
   }else{
-    cnMode=false;btn.classList.remove('on');btn.textContent='🌐 汉化按钮（翻译英文内容）';
+    cnMode=true;btn.classList.add('on');btn.textContent='🌐 中文（点此看原文）';
     applyTranslation();
   }
 });
@@ -529,7 +657,13 @@ def main():
                 json.dump(trans, f, ensure_ascii=False, indent=0)
             print(f"  [翻译] 新增 {len(new)} 条，缓存共 {len(trans)} 条")
         except Exception as ex:
-            print(f"  [警告] 翻译失败（保留原有缓存）: {ex}")
+            # 翻译失败绝不能影响页面生成：保存已有缓存并继续
+            print(f"  [警告] 翻译中断（保留已翻译部分）: {type(ex).__name__}: {str(ex)[:80]}")
+            try:
+                with open(cache_path, "w", encoding="utf-8") as f:
+                    json.dump(trans, f, ensure_ascii=False, indent=0)
+            except Exception:
+                pass
     else:
         print("[3/3] 翻译缓存已覆盖全部文本，无需新翻译")
 
