@@ -2,9 +2,8 @@ name: 每15分钟更新 GTA6 看板
 
 on:
   schedule:
-    # 每 15 分钟运行一次（GitHub Actions 最小间隔，实际可能有几分钟延迟）
     - cron: '*/15 * * * *'
-  workflow_dispatch:   # 也支持手动触发
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,27 +12,23 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - name: 检出仓库
-        uses: actions/checkout@v4
-
-      - name: 设置 Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: 拉取最新数据并生成看板
+      - name: 拉取数据并生成
         run: |
           python generate_tracker.py
           cp gta6-port-tracker.html index.html
-
+          ls -la version.json
       - name: 提交更新
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html community.json tracker.json mods.json pinned.json 2>/dev/null || git add index.html
+          git add -A
           if git diff --staged --quiet; then
-            echo "无变化，跳过提交"
+            echo "无变化"
           else
-            git commit -m "🤖 自动更新看板 $(date -u '+%Y-%m-%d %H:%M UTC')"
+            git commit -m "自动更新 $(date -u '+%F %H:%M UTC')"
             git push
           fi
