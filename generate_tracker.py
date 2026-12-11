@@ -5,9 +5,9 @@ GTA6 中文看板生成器（自包含单文件 · 可分享 · 15分钟自动�
 数据源：PortWatch（community/tracker/mods/pinned，每 3 小时 scout 刷新）
 用法：python generate_tracker.py → 生成 gta6-port-tracker.html
 生成的 HTML 内嵌全部数据快照（分享出去打开即看），前端每 15 分钟经多代理尝试更新，
-失败则保留内嵌数据。汉化按钮用 MyMemory API 把剩余英文翻译为中文。
+失败则保留内嵌数据。汉化按钮使用生成时预翻译的中文（内嵌），手机端无需联网。
 """
-import json, os, urllib.request, datetime
+import json, os, urllib.request, urllib.parse, datetime, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "gta6-port-tracker.html")
@@ -28,6 +28,85 @@ def fetch_all():
         out[name] = json.loads(raw)
         print(f"  [下载] {name}.json ({len(raw)} bytes)")
     return out
+
+
+def gtranslate_batch(texts, chunk=10, maxlen=3000):
+    """用 Google 翻译接口批量翻译（生成时执行，非浏览器端）。
+    返回 {原文: 译文} 字典。失败条目自动跳过。"""
+    result = {}
+    pending = [t for t in texts if t and t.strip()]
+
+    def translate_group(group):
+        SEP = " ||| "
+        q = SEP.join(g.strip().replace("\n", " ") for g in group)
+        url = ("https://translate.googleapis.com/translate_a/single"
+               "?client=gtx&sl=en&tl=zh-CN&dt=t&q=" + urllib.parse.quote(q))
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        raw = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8"))
+        out = "".join(seg[0] for seg in raw[0] if seg and seg[0])
+        parts = out.split("|||")
+        if len(parts) == len(group):
+            for src, dst in zip(group, parts):
+                d = dst.strip()
+                if d:
+                    result[src] = d
+        else:
+            for g in group:
+                try:
+                    translate_group([g])
+                except Exception:
+                    pass
+
+    i = 0
+    total_ok_prev = -1
+    while i < len(pending):
+        group = []
+        length = 0
+        while i < len(pending) and len(group) < chunk and length + len(pending[i]) < maxlen:
+            group.append(pending[i])
+            length += len(pending[i]) + 5
+            i += 1
+        if not group:
+            group = [pending[i]]
+            i += 1
+        for attempt in range(2):
+            try:
+                translate_group(group)
+                break
+            except Exception:
+                time.sleep(1.5)
+    return result
+
+
+def collect_english(snap):
+    """收集需要翻译的英文文本"""
+    arr = []
+    for n in snap["tracker"].get("news") or []:
+        if n.get("title"):
+            arr.append(n["title"])
+        if n.get("dek"):
+            arr.append(n["dek"])
+    for h in snap["tracker"].get("headlines") or []:
+        if h.get("title"):
+            arr.append(h["title"])
+    for x in snap["tracker"].get("efforts") or []:
+        if x.get("summary"):
+            arr.append(x["summary"])
+    for m in snap["mods"].get("mods") or []:
+        d = (m.get("gh") or {}).get("description")
+        if d:
+            arr.append(str(d)[:200])
+    p = snap.get("pinned") or {}
+    if p.get("text"):
+        arr.append(p["text"])
+    # 去重
+    seen, uniq = set(), []
+    for t in arr:
+        t = str(t).strip()
+        if t and t not in seen:
+            seen.add(t)
+            uniq.append(t)
+    return uniq
 
 # 生成 HTML 模板，数据稍后以 JSON 注入（避免 f-string 与 JS 大括号冲突）
 TEMPLATE = r"""<!DOCTYPE html>
@@ -159,7 +238,10 @@ function repoUrl(r){if(!r)return null;return r.indexOf('http')===0?r:'https://gi
 function fnum(v,n){n=n==null?1:n;return (typeof v==='number')?v.toFixed(n):'—'}
 function scoreColor(s){return s>=90?'linear-gradient(90deg,#ffb800,#ff4757)':s>=85?'linear-gradient(90deg,#00d4ff,#4a7bff)':'linear-gradient(90deg,#2ed573,#00d4ff)'}
 
-/* ===== 翻译：本地词典 + MyMemory API ===== */
+/* ===== 翻译：内嵌预翻译（主）+ 本地词典（兜底） ===== */
+/* 生成时已在 Python 端调用翻译接口，把结果内嵌为 PRETRANS。
+   浏览器不需联网，手机端也能 100% 显示中文。 */
+var PRETRANS = __PRETRANS__;
 var DICT={
  'playable':'可玩','retired':'已归档','testing':'测试中','nuked':'已下架','watchlist':'观察中','tracked':'追踪中',
  'compatibility layer':'兼容层','emulator':'模拟器','static recompilation':'静态重编译','relinker + shader recompiler':'重链接器+着色器重编译',
@@ -167,7 +249,7 @@ var DICT={
  'mod menu':'MOD菜单','launcher':'启动器','trainer':'修改器','script hooks':'脚本钩子','performance fix':'性能优化'
 };
 function localTrans(t){
-  var s=t, keys=Object.keys(DICT);
+  var s=String(t), keys=Object.keys(DICT);
   keys.sort(function(a,b){return b.length-a.length});
   keys.forEach(function(k){
     var re=new RegExp('\\b'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','gi');
@@ -175,58 +257,14 @@ function localTrans(t){
   });
   return s;
 }
-var transCache={};
-function cacheKey(t){return t.slice(0,200)}
-/* Google 翻译接口：CORS 开放、支持长文本、质量好。
-   多条文本用 \n\n 分隔一次请求，按返回的段落顺序回填。 */
-function gtranslate(text){
-  var url='https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q='+encodeURIComponent(text);
-  return fetch(url,{method:'GET'}).then(function(r){
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    return r.json();
-  }).then(function(d){
-    if(!d||!d[0]) throw new Error('empty');
-    return d[0].map(function(seg){return (seg&&seg[0])?seg[0]:''}).join('');
-  });
-}
-/* 分批翻译，每批 <= 12 段且 <= 3000 字符 */
-function apiTranslate(texts,cb){
-  var seen={}, uniq=[];
-  texts.forEach(function(t){if(t){var k=cacheKey(t);if(!seen[k]){seen[k]=1;uniq.push(t)}}});
-  var need=uniq.filter(function(t){return transCache[cacheKey(t)]===undefined});
-  if(!need.length){cb();return}
-
-  var batches=[], cur=[], curLen=0;
-  need.forEach(function(t){
-    if(cur.length>=12 || (curLen+String(t).length>3000 && cur.length)){
-      batches.push(cur); cur=[]; curLen=0;
-    }
-    cur.push(t); curLen+=String(t).length+2;
-  });
-  if(cur.length) batches.push(cur);
-
-  var idx=0;
-  function nextBatch(){
-    if(idx>=batches.length){cb();return}
-    var batch=batches[idx++];
-    // 用醒目的唯一分隔符，避免翻译后换行被吞导致段落错位
-    var SEP=' @@ ';
-    var q=batch.map(function(t){return String(t).replace(/\n/g,' ')}).join(SEP);
-    gtranslate(q).then(function(out){
-      var parts=out.split(/@\s*@/);
-      // 分隔符数量须与段落数-1 匹配，否则退化为逐条本地词典
-      if(parts.length===batch.length){
-        batch.forEach(function(t,i){transCache[cacheKey(t)]=(parts[i]||'').trim()||localTrans(t)});
-      }else{
-        batch.forEach(function(t){transCache[cacheKey(t)]=localTrans(t)});
-      }
-      nextBatch();
-    }).catch(function(){
-      batch.forEach(function(t){transCache[cacheKey(t)]=localTrans(t)});
-      nextBatch();
-    });
-  }
-  nextBatch();
+/* 取译文：先查预翻译表，再查本地词典，最后原样返回 */
+function translateOf(t){
+  if(!t)return '';
+  var k=String(t).trim();
+  if(PRETRANS[k])return PRETRANS[k];
+  var k2=k.slice(0,200);
+  if(PRETRANS[k2])return PRETRANS[k2];
+  return localTrans(k);
 }
 
 /* ===== 汉化状态 ===== */
@@ -234,11 +272,9 @@ var cnMode=false;
 function displayText(t){
   if(!t)return '';
   if(!cnMode)return esc(t);
-  var c=transCache[cacheKey(t)];
-  return esc(c!==undefined?c:localTrans(t));
+  return esc(translateOf(t));
 }
 function applyTranslation(){
-  // 重新渲染，翻译模式从 transCache 取
   renderAll();
 }
 
@@ -430,9 +466,9 @@ setTimeout(function(){checkVersion(false)},2000);
 </body></html>"""
 
 def main():
-    print("[1/2] 下载数据...")
+    print("[1/3] 下载数据...")
     d = fetch_all()
-    print("[2/2] 生成自包含中文看板...")
+    print("[2/3] 生成自包含中文看板...")
     # 只保留前端渲染需要的字段，减小体积
     snap = {
         "community": {
@@ -448,8 +484,36 @@ def main():
         "mods": {"mods": d["mods"].get("mods")},
         "pinned": d["pinned"],
     }
+
+    # 读取翻译缓存（增量翻译：只翻新出现的文本）
+    cache_path = os.path.join(HERE, "translations.json")
+    trans = {}
+    if os.path.exists(cache_path):
+        try:
+            with open(cache_path, encoding="utf-8") as f:
+                trans = json.load(f)
+            print(f"  [缓存] 已有 {len(trans)} 条译文")
+        except Exception:
+            trans = {}
+
+    text_list = collect_english(snap)
+    missing = [t for t in text_list if t not in trans]
+    if missing:
+        print(f"[3/3] 需新翻译 {len(missing)} 条（共 {len(text_list)} 条英文）...")
+        try:
+            new = gtranslate_batch(missing)
+            trans.update(new)
+            with open(cache_path, "w", encoding="utf-8") as f:
+                json.dump(trans, f, ensure_ascii=False, indent=0)
+            print(f"  [翻译] 新增 {len(new)} 条，缓存共 {len(trans)} 条")
+        except Exception as ex:
+            print(f"  [警告] 翻译失败（保留原有缓存）: {ex}")
+    else:
+        print("[3/3] 翻译缓存已覆盖全部文本，无需新翻译")
+
     payload = json.dumps(snap, ensure_ascii=False, separators=(",", ":"))
-    html = TEMPLATE.replace("__SNAPSHOT__", payload)
+    pretrans_payload = json.dumps(trans, ensure_ascii=False, separators=(",", ":"))
+    html = TEMPLATE.replace("__SNAPSHOT__", payload).replace("__PRETRANS__", pretrans_payload)
     open(OUT, "w", encoding="utf-8").write(html)
     print(f"[OK] {OUT} ({len(html)} 字符)")
 
