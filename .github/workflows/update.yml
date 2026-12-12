@@ -17,6 +17,8 @@ jobs:
         with:
           python-version: '3.11'
       - name: 拉取数据并生成
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python generate_tracker.py
           cp gta6-port-tracker.html index.html
