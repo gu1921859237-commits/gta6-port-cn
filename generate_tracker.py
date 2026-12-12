@@ -391,12 +391,32 @@ body>.wrap::before{
   -webkit-backdrop-filter:blur(14px) saturate(1.15);
   box-shadow:0 10px 32px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.05);
 }
+/* ===== 主角人像装饰（不遮挡文字） ===== */
+.hero-deco{
+  position:absolute;right:-10px;bottom:-24px;
+  width:min(360px,34%);height:72%;
+  background:url("assets/deco/pair-club.webp") right bottom/contain no-repeat;
+  opacity:.42;pointer-events:none;z-index:0;
+  filter:brightness(.86) saturate(.95);
+}
+.hero-deco::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,rgba(7,10,18,.55),transparent 42%);
+}
+.hero>*{position:relative;z-index:1}
 .hero-logo{
   display:block;width:150px;height:auto;
   margin:0 0 12px;position:relative;z-index:1;
 }
+@media(max-width:900px){
+  /* 窄屏隐藏 hero 人像，避免挤压文字 */
+  .hero-deco{display:none}
+  .tail-deco{height:150px}
+  .tail-deco .t1,.tail-deco .t2{opacity:.26}
+}
 @media(max-width:640px){
   .hero-logo{width:136px;max-width:52%}
+  .tail-deco{height:110px;margin:16px 0 4px}
   /* 移动端：降低模糊开销，保证流畅 */
   body::before{filter:blur(4px) brightness(.36) saturate(.85)}
   .hero,.kpi,.card,.listbox,.voice,.board,.tabs{
@@ -545,6 +565,25 @@ body.share-mode .hero .stamp{display:none !important}
 .author{display:none;font-size:12px;color:var(--sub);margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.06)}
 body.share-mode .author{display:block}
 body.share-mode .hero .tag{display:none}.src a{color:#9fb4d8;text-decoration:none;margin-right:12px}.src a:hover{color:var(--cyan)}
+/* ===== 页脚上方收尾人像 ===== */
+.tail-deco{
+  position:relative;height:210px;margin:26px 0 6px;
+  pointer-events:none;overflow:hidden;
+}
+.tail-deco .t1{
+  position:absolute;left:0;bottom:0;width:min(340px,34%);height:100%;
+  background:url("assets/deco/jason.webp") left bottom/contain no-repeat;
+  opacity:.34;filter:brightness(.8) saturate(.9);
+}
+.tail-deco .t2{
+  position:absolute;right:0;bottom:0;width:min(330px,33%);height:100%;
+  background:url("assets/deco/lucia.webp") right bottom/contain no-repeat;
+  opacity:.34;filter:brightness(.8) saturate(.9);
+}
+.tail-deco::after{
+  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:62%;height:1px;background:linear-gradient(90deg,transparent,rgba(0,212,255,.22),transparent);
+}
 footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 /* ===== 双栏布局 + 右侧社区声音 ===== */
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:16px;align-items:start}
@@ -580,6 +619,7 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 <body><div class="wrap">
 
 <div class="hero">
+  <div class="hero-deco" aria-hidden="true"></div>
   <img class="hero-logo" src="assets/logo.png" alt="Grand Theft Auto VI" loading="eager" decoding="async">
   <span class="tag">可分享 · 15 分钟自动更新 · 汉化按钮</span>
   <h1>GTA6 <span>PC 移植</span>中文实时看板</h1>
@@ -643,6 +683,7 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
   <a href="https://portwatch-vi.xyz/" target="_blank">PortWatch 官网</a>
 </div>
 </div>
+<div class="tail-deco" aria-hidden="true"><div class="t1"></div><div class="t2"></div></div>
 <footer class="owner-only">信息聚合可视化 · 非官方数据 · 内容勿用于非法用途</footer>
 <footer class="share-only" style="display:none">大白兔 整理分享</footer>
 </div>
