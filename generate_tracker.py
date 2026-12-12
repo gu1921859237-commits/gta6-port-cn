@@ -96,6 +96,97 @@ def gtranslate_batch(texts, chunk=10, maxlen=3000, budget_sec=90):
     return result
 
 
+REL_CACHE = os.path.join(HERE, "releases.json")
+REL_TTL = 900          # 缓存 15 分钟（与 Actions 周期对齐）
+REL_MAX_BUILDS = 12    # 只抓排行榜前 12 名，控制 API 配额
+
+
+def _gh_api(url, token=None):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "gta6-dashboard",
+        "Accept": "application/vnd.github+json",
+    })
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    return json.loads(urllib.request.urlopen(req, timeout=12).read().decode("utf-8"))
+
+
+def fetch_releases(community, token=None):
+    """抓取排行榜前 N 个项目的 GitHub Releases（最多保留最新 3 个）。
+    返回 {repo: [{tag, at, url}, ...]}，按发布时间倒序。
+    带 15 分钟缓存，避免超 GitHub API 限流。"""
+    # 载入缓存
+    cache = {}
+    if os.path.exists(REL_CACHE):
+        try:
+            cache = json.load(open(REL_CACHE, encoding="utf-8"))
+        except Exception:
+            cache = {}
+    cached_data = cache.get("data") or {}
+    fetched_at = cache.get("fetchedAt", "")
+    # 缓存仍新鲜则直接返回
+    try:
+        fresh = fetched_at and (time.time() - datetime.datetime.fromisoformat(
+            fetched_at.replace("Z", "+00:00")).timestamp()) < REL_TTL
+    except Exception:
+        fresh = False
+    if fresh and cached_data:
+        print(f"  [release] 缓存命中（{len(cached_data)} 个仓库）")
+        return cached_data
+
+    # 排行榜前 N 名
+    rows = []
+    for k, v in (community.get("builds") or {}).items():
+        score = (v.get("lab") or {}).get("score") or 0
+        if score > 0:
+            rows.append((k, v, score))
+    rows.sort(key=lambda r: -r[2])
+
+    out = {}
+    calls = 0
+    for k, v, score in rows[:REL_MAX_BUILDS]:
+        repo = v.get("repo")
+        if not repo or not repo.startswith("github.com") and "/" not in repo:
+            continue
+        if "github.com" in repo:
+            repo = repo.split("github.com/")[-1].strip("/")
+        out[repo] = cached_data.get(repo) or []
+        # 缓存里已有就不重复请求
+        if out[repo]:
+            continue
+        try:
+            items = _gh_api(f"https://api.github.com/repos/{repo}/releases?per_page=10", token)
+            rels = []
+            for x in items:
+                at = x.get("published_at") or x.get("created_at")
+                if not at:
+                    continue
+                rels.append({
+                    "tag": x.get("tag_name") or "",
+                    "at": at,
+                    "url": x.get("html_url") or "",
+                })
+            rels.sort(key=lambda r: r["at"], reverse=True)   # 最新优先
+            out[repo] = rels[:3]                              # 只留最新 3 个
+            calls += 1
+            print(f"    [release] {repo}: {len(rels)} 个版本")
+        except Exception as ex:
+            print(f"    [release] {repo} 失败: {str(ex)[:50]}")
+            out[repo] = out[repo] or []
+        time.sleep(0.25)
+
+    # 写缓存
+    try:
+        json.dump({
+            "fetchedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "data": out,
+        }, open(REL_CACHE, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    except Exception:
+        pass
+    print(f"  [release] 本次请求 {calls} 次，覆盖 {len(out)} 个仓库")
+    return out
+
+
 def collect_english(snap):
     """收集需要翻译的英文文本"""
     arr = []
@@ -175,6 +266,24 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .rfps{color:var(--cyan);font-weight:700;text-align:right;font-variant-numeric:tabular-nums}.rfps small{font-size:9px;color:var(--sub);font-weight:400}
 .rlinks{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}.mini{font-size:9.5px;color:var(--cyan);text-decoration:none;border:1px solid rgba(0,212,255,.25);border-radius:5px;padding:1px 6px}.mini:hover{background:rgba(0,212,255,.1)}
 .bfoot{font-size:10px;color:var(--sub);padding:9px 14px;background:var(--card2);border-top:1px solid var(--line)}
+/* ===== 新版标识 / 版本列表 ===== */
+.new-badge{display:inline-block;font-size:8.5px;font-weight:800;letter-spacing:.5px;
+  background:linear-gradient(135deg,#ff4757,#ff8c00);color:#fff;border-radius:5px;
+  padding:1px 6px;margin-left:5px;vertical-align:middle;animation:pulseNew 2s infinite}
+@keyframes pulseNew{0%,100%{opacity:1}50%{opacity:.55}}
+.newtip{font-size:9px;color:#ffb066;margin-top:3px;font-weight:600}
+.vers{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.ver{font-size:8.5px;color:#9fb4d8;background:#16203a;border:1px solid #24314d;
+  border-radius:5px;padding:1px 6px;text-decoration:none;display:inline-flex;align-items:center;gap:3px;
+  transition:.15s;white-space:nowrap}
+.ver:hover{border-color:var(--cyan);color:var(--cyan);background:rgba(0,212,255,.08)}
+.ver.latest{color:var(--amber);border-color:rgba(255,184,0,.4);background:rgba(255,184,0,.08);font-weight:700}
+.ver.latest:hover{background:rgba(255,184,0,.15)}
+.ver i{font-style:normal;color:#6b7a94;font-size:7.5px}
+.ver.none{color:#4f5b73;background:transparent;border-color:#1b2436;cursor:default}
+/* 社区声音时间 */
+.vtime{font-size:8.5px;color:#5f6c85;margin-left:auto;white-space:nowrap}
+
 .fb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .fb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px;text-decoration:none;color:var(--txt);transition:.2s}.fb:hover{border-color:var(--cyan);transform:translateY(-2px)}
 .fb b{display:block;font-size:12.5px;margin-bottom:3px}.fb span{font-size:10.5px;color:var(--sub)}
@@ -305,6 +414,8 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 /* ===== 内嵌数据快照（分享出去打开即看） ===== */
 var SNAPSHOT = __SNAPSHOT__;
 var DATA = JSON.parse(JSON.stringify(SNAPSHOT));
+var RELEASES = __RELEASES__;
+DATA.releases = RELEASES;
 
 /* ===== 工具函数 ===== */
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -370,23 +481,79 @@ function renderBoard(){
   for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)rows.push({k:k,v:b,s:s})}
   rows.sort(function(a,b){return b.s-a.s});
   var h='<div class="thead"><span>#</span><span>项目 / 状态</span><span>进度</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
+
+  var NOW=Date.now();
+  var SIX_H=6*3600*1000;   /* 6 小时 */
+
   rows.slice(0,12).forEach(function(r,i){
     var v=r.v,k=r.k,g=v.gta||{},repo=repoUrl(v.repo);
     var st=v.status, stTxt=({'testing':'测试中','retired':'已归档','nuked':'已下架'})[st]||(displayText(st||''));
     var stCls=st==='testing'?'st-test':'st-old';
+
+    /* ----- 版本信息（按 repo 查 releases 表） ----- */
+    var rels=[];
+    if(v.repo){
+      var rk=v.repo.indexOf('github.com')>=0?v.repo.split('github.com/').pop().replace(/^\/+|\/+$/g,''):v.repo;
+      rels=(DATA.releases&&DATA.releases[rk])||[];
+    }
+    /* 最新版本时间 -> 是否 6 小时内更新 */
+    var latestAt=null;
+    if(rels.length){ latestAt=rels[0].at; }
+    var isNew=false, newTip='';
+    if(latestAt){
+      var t=new Date(latestAt).getTime();
+      if(!isNaN(t) && NOW-t < SIX_H){ isNew=true; }
+    }
+    /* 版本更新提示文案 */
+    if(isNew){
+      var mins=Math.max(1,Math.round((NOW-new Date(latestAt).getTime())/60000));
+      var agoTxt = mins<60 ? (mins+' 分钟前') : (Math.round(mins/60)+' 小时前');
+      newTip='版本 '+esc(rels[0].tag||'')+' · '+agoTxt+'更新';
+    }
+
+    /* ----- new 标识 ----- */
+    var newBadge = isNew ? ('<span class="new-badge" title="'+newTip+'">new</span>') : '';
+
+    /* ----- 版本跳转列表（最多 3 个，已倒序） ----- */
+    var verHtml='';
+    if(rels.length){
+      var show=rels.slice(0,3);   /* 版本队列：最新优先，最多 3 个 */
+      verHtml='<div class="vers">'+
+        show.map(function(x,j){
+          var label=(j===0?'★ ':'')+esc(x.tag||'版本');
+          var when='';
+          if(x.at){
+            var dd=new Date(x.at);
+            if(!isNaN(dd.getTime())){
+              when=(''+dd.getMonth()+1).padStart(2,'0')+'-'+(''+dd.getDate()).padStart(2,'0');
+            }
+          }
+          var href=x.url||repo||'#';
+          return '<a class="ver'+(j===0?' latest':'')+'" href="'+esc(href)+'" target="_blank" rel="noopener" title="'+esc(x.tag||'')+' · '+(x.at||'')+'">'+
+                 label+(when?('<i>'+when+'</i>'):'')+'</a>';
+        }).join('')+
+      '</div>';
+    }else{
+      verHtml='<div class="vers"><span class="ver none">暂无版本记录</span></div>';
+    }
+
     var links='';
     if(repo)links+='<a class="mini" href="'+esc(repo)+'" target="_blank" rel="noopener">GitHub↗</a>';
     links+='<a class="mini" href="https://portwatch-vi.xyz/#lab-'+esc(k)+'" target="_blank" rel="noopener">报告↗</a>';
+
     h+='<div class="rrow '+(i<3?'top':'')+'">'+
        '<div class="rk">'+(i+1)+'</div>'+
-       '<div class="rname">'+esc(v.name||k)+' <span class="st '+stCls+'">'+stTxt+'</span>'+
-       '<div class="rmeta">显存 '+fnum(g.vramGb)+'G · 内存 '+fnum(g.ramGb,0)+'G · '+(v.testers||0)+' 名测试者</div></div>'+
+       '<div class="rname">'+esc(v.name||k)+' '+newBadge+' <span class="st '+stCls+'">'+stTxt+'</span>'+
+       (newTip?'<div class="newtip">🆕 '+newTip+'</div>':'')+
+       '<div class="rmeta">显存 '+fnum(g.vramGb)+'G · 内存 '+fnum(g.ramGb,0)+'G · '+(v.testers||0)+' 名测试者</div>'+
+       verHtml+'</div>'+
        '<div class="rpct">'+fnum(r.s)+'%</div>'+
        '<div class="rbar"><div class="bar"><i style="width:'+r.s+'%;background:'+scoreColor(r.s)+'"></i></div></div>'+
        '<div class="rfps">'+fnum(g.fps)+'<small>fps</small></div>'+
        '<div class="rlinks">'+links+'</div></div>';
   });
-  h+='<div class="bfoot">进度 = 社区实测综合分（帧率28 + 画质28 + 内存14 + 启动阶段30）。100% = 中端 PC 上主机画质 30fps。分数每 2 天衰减一半权重，故持续小幅波动。</div>';
+  h+='<div class="bfoot">进度 = 社区实测综合分（帧率28 + 画质28 + 内存14 + 启动阶段30）。100% = 中端 PC 上主机画质 30fps。'+
+     '<span class="new-badge">new</span> = 该启动器近 6 小时内发布过新版本；版本列表按更新时间倒序，最多显示最新 3 个。</div>';
   document.getElementById('board').innerHTML=h;
 }
 function renderProjects(){
@@ -459,6 +626,15 @@ function renderFb(){
   ];
   document.getElementById('fb').innerHTML=items.map(function(i){return '<a class="fb" href="'+i[0]+'" target="_blank" rel="noopener"><b>'+i[1]+'</b><span>'+i[2]+'</span></a>'}).join('');
 }
+/* 时间格式化：显示 日期+时间（本地时区） */
+function fmtWhen(iso){
+  if(!iso)return '';
+  var d=new Date(iso);
+  if(isNaN(d.getTime()))return '';
+  function p(n){return (''+n).padStart(2,'0')}
+  return (d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+}
+
 function renderVoices(){
   var S='https://portwatch-vi.xyz';
   var V=[];
@@ -467,7 +643,8 @@ function renderVoices(){
   var p=DATA.pinned;
   if(p&&p.show&&p.text){
     V.push({t:'pin',tag:'📌 置顶评论',name:p.name||'PortWatch',
-      text:p.text,srcLabel:'来源：PortWatch 置顶评论',srcUrl:S+'/'});
+      text:p.text,srcLabel:'来源：PortWatch 置顶评论',srcUrl:S+'/',
+      when:p.updated||''});
   }
 
   /* ② 测试者实测反馈（取前3个构建的社区实测统计） */
@@ -488,7 +665,8 @@ function renderVoices(){
     var txt=parts.join(' · ')+(vend?(' · 平台：'+vend):'');
     V.push({t:'test',tag:'🧪 测试者实测',name:b.name||it.k,
       text:txt,srcLabel:'来源：PortWatch Lab 社区实测',
-      srcUrl:S+'/#lab-'+it.k,repo:b.repo});
+      srcUrl:S+'/#lab-'+it.k,repo:b.repo,
+      when:(DATA.community||{}).updated||''});
   });
 
   /* ③ MOD 测试者投票（在哪些构建上实测通过） */
@@ -502,7 +680,8 @@ function renderVoices(){
     var gh=m.gh||{};
     V.push({t:'mod',tag:'🔌 MOD 实测',name:m.name,
       text:'在「'+(w.name||w.build)+'」上 '+w.yes+'/'+w.n+' 测试通过（'+pct+'%）'+(gh.stars?(' · ⭐ '+gh.stars):''),
-      srcLabel:'来源：MOD 实测投票',srcUrl:S+'/mods/',repo:m.repo});
+      srcLabel:'来源：MOD 实测投票',srcUrl:S+'/mods/',repo:m.repo,
+      when:(DATA.mods||{}).updated||(DATA.community||{}).updated||''});
   });
 
   /* ④ 作者自述（项目 README 要点） */
@@ -511,15 +690,18 @@ function renderVoices(){
     var h=(x.highlights||[])[0]||'';
     V.push({t:'auth',tag:'💬 作者说明',name:x.name||x.id,
       text:h,srcLabel:'来源：项目作者自述',
-      srcUrl:repoUrl(x.repo)||S+'/',repo:x.repo});
+      srcUrl:repoUrl(x.repo)||S+'/',repo:x.repo,
+      when:(x.stats&&x.stats.pushedAt)||x.readmeChangedAt||x.assessedAt||''});
   });
 
   var cls={pin:'vt-pin',test:'vt-test',mod:'vt-mod',auth:'vt-auth'};
   var html=V.map(function(o){
     var repoLink=o.repo?(' · <a href="'+esc(repoUrl(o.repo))+'" target="_blank" rel="noopener">仓库↗</a>'):'';
+    var whenTxt = o.when ? fmtWhen(o.when) : '';
     return '<div class="voice">'+
       '<div class="vh"><span class="vt '+cls[o.t]+'">'+o.tag+'</span>'+
-      '<span class="vname">'+esc(o.name)+'</span></div>'+
+      '<span class="vname">'+esc(o.name)+'</span>'+
+      (whenTxt?'<span class="vtime">'+whenTxt+'</span>':'')+'</div>'+
       '<div class="vtext">'+displayText(String(o.text||''))+'</div>'+
       '<div class="vsrc"><b>'+esc(o.srcLabel)+'</b><a href="'+esc(o.srcUrl)+'" target="_blank" rel="noopener">查看↗</a>'+repoLink+'</div>'+
       '</div>';
@@ -631,7 +813,7 @@ def main():
             "news": d["tracker"].get("news"),
             "headlines": d["tracker"].get("headlines"),
         },
-        "mods": {"mods": d["mods"].get("mods")},
+        "mods": {"mods": d["mods"].get("mods"), "updated": d["mods"].get("updated")},
         "pinned": d["pinned"],
     }
 
@@ -667,9 +849,20 @@ def main():
     else:
         print("[3/3] 翻译缓存已覆盖全部文本，无需新翻译")
 
+    # 抓取排行榜项目的版本列表（带缓存）
+    print("  [release] 抓取版本信息...")
+    try:
+        releases = fetch_releases(snap["community"], os.environ.get("GITHUB_TOKEN"))
+    except Exception as ex:
+        print(f"  [警告] 版本抓取失败: {str(ex)[:60]}")
+        releases = {}
+
     payload = json.dumps(snap, ensure_ascii=False, separators=(",", ":"))
     pretrans_payload = json.dumps(trans, ensure_ascii=False, separators=(",", ":"))
-    html = TEMPLATE.replace("__SNAPSHOT__", payload).replace("__PRETRANS__", pretrans_payload)
+    rel_payload = json.dumps(releases, ensure_ascii=False, separators=(",", ":"))
+    html = (TEMPLATE.replace("__SNAPSHOT__", payload)
+                    .replace("__PRETRANS__", pretrans_payload)
+                    .replace("__RELEASES__", rel_payload))
     open(OUT, "w", encoding="utf-8").write(html)
     print(f"[OK] {OUT} ({len(html)} 字符)")
 
