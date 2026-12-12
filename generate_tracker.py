@@ -392,8 +392,8 @@ body>.wrap::before{
   box-shadow:0 10px 32px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.05);
 }
 .hero-logo{
-  display:block;width:150px;max-width:40%;height:auto;
-  margin:0 0 12px;filter:drop-shadow(0 6px 16px rgba(0,0,0,.6));
+  display:block;width:150px;height:auto;
+  margin:0 0 12px;position:relative;z-index:1;
 }
 @media(max-width:640px){
   .hero-logo{width:136px;max-width:52%}
