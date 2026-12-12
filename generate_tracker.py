@@ -259,6 +259,93 @@ def _gtahub_get(url):
     return json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
 
 
+BUILDWATCH_CACHE = os.path.join(HERE, "buildwatch.json")
+BUILDWATCH_TTL = 900
+BUILDWATCH_URL = "https://buildwatch.online/builds.js"
+
+
+def fetch_buildwatch():
+    """抓取 BuildWatch 榜单（builds.js 里的 window.BUILDWATCH_DATA）。
+    返回 {updated, projects:[{name,author,score,status,verified,vendor,url,updated,metrics,desc}]}"""
+    cache = {}
+    if os.path.exists(BUILDWATCH_CACHE):
+        try:
+            cache = json.load(open(BUILDWATCH_CACHE, encoding="utf-8"))
+        except Exception:
+            cache = {}
+    try:
+        fresh = cache.get("fetchedAt") and (time.time() - datetime.datetime.fromisoformat(
+            cache["fetchedAt"].replace("Z", "+00:00")).timestamp()) < BUILDWATCH_TTL
+    except Exception:
+        fresh = False
+    if fresh and cache.get("data"):
+        print(f"  [buildwatch] 缓存命中（{len(cache['data'].get('projects') or [])} 个项目）")
+        return cache["data"]
+
+    try:
+        req = urllib.request.Request(BUILDWATCH_URL, headers={"User-Agent": "Mozilla/5.0"})
+        raw = urllib.request.urlopen(req, timeout=25).read().decode("utf-8", "ignore")
+        # 提取 window.BUILDWATCH_DATA = {...};
+        idx = raw.index("window.BUILDWATCH_DATA")
+        brace = raw.index("{", idx)
+        depth = 0
+        end = brace
+        for i in range(brace, len(raw)):
+            c = raw[i]
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    break
+        data = json.loads(raw[brace:end])
+    except Exception as ex:
+        print(f"  [buildwatch] 抓取失败: {str(ex)[:60]}")
+        return cache.get("data") or {}
+
+    projects = []
+    for p in data.get("projects") or []:
+        # vendor 归一化：可能是 ["nvidia","amd"] 也可能是 ["n","v","i","d","i","a"]
+        raw_v = "".join([str(x) for x in (p.get("vendor") or [])]).lower()
+        vs = []
+        if "nvidia" in raw_v or "n" in raw_v:
+            vs.append("NVIDIA")
+        if "amd" in raw_v or "a" in raw_v:
+            vs.append("AMD")
+        projects.append({
+            "name": p.get("name") or "",
+            "author": p.get("author") or "",
+            "score": p.get("score"),
+            "status": p.get("status") or "",
+            "verified": bool(p.get("verified")),
+            "comingSoon": bool(p.get("comingSoon")),
+            "vendor": vs,
+            "os": p.get("os") or "",
+            "url": p.get("url") or "",
+            "updated": p.get("updated") or "",
+            "desc": (p.get("desc") or "")[:240],
+            "metrics": p.get("metrics") or {},
+            "vendorScores": p.get("vendorScores") or {},
+        })
+    projects.sort(key=lambda x: -(x.get("score") or 0))
+
+    out = {
+        "updated": data.get("updated") or "",
+        "source": "buildwatch.online",
+        "projects": projects,
+    }
+    try:
+        json.dump({
+            "fetchedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "data": out,
+        }, open(BUILDWATCH_CACHE, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    except Exception:
+        pass
+    print(f"  [buildwatch] 抓到 {len(projects)} 个项目")
+    return out
+
+
 def fetch_gtahub():
     """抓取 GTAHUB（Gitea 实例）的仓库榜单，按 stars 排序。
     返回 {updated, repos:[{name,url,desc,stars,forks,lang,updated,new,versions[]}]}"""
@@ -578,6 +665,9 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 /* 星标热度条 */
 .star-bar{height:7px;background:#1d2740;border-radius:4px;overflow:hidden}
 .star-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ffb800,#ff6b00)}
+.ver-tag{font-size:8.5px;padding:1px 6px;border-radius:6px;margin-left:4px;white-space:nowrap;font-weight:600}
+.ver-tag.ok{background:rgba(46,213,115,.14);color:var(--green);border:1px solid rgba(46,213,115,.3)}
+.ver-tag.est{background:rgba(255,184,0,.12);color:var(--amber);border:1px solid rgba(255,184,0,.28)}
 .lang{font-size:9px;background:#1a2234;border:1px solid var(--line);border-radius:5px;
   padding:0 6px;color:#9fb4d8;margin-left:4px;white-space:nowrap}
 .gh-head{font-size:11px;color:var(--sub);margin-bottom:10px;padding:9px 12px;
@@ -799,6 +889,7 @@ var DATA = JSON.parse(JSON.stringify(SNAPSHOT));
 var RELEASES = __RELEASES__;
 var GTAHUB = __GTAHUB__;
 var TRAFFIC = __TRAFFIC__;
+var BUILDWATCH = __BUILDWATCH__;
 DATA.releases = RELEASES;
 
 /* ===== 工具函数 ===== */
@@ -863,6 +954,7 @@ function renderKpis(){
 function renderBoard(){
   renderBoardTabs();
   if(boardTab==='gtahub'){ renderHubBoard(); return; }
+  if(boardTab==='buildwatch'){ renderBuildWatchBoard(); return; }
   var d=DATA.community, builds=d.builds||{}, rows=[];
   for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)rows.push({k:k,v:b,s:s})}
   rows.sort(function(a,b){return b.s-a.s});
@@ -968,9 +1060,11 @@ function renderBoardTabs(){
   var hub=((GTAHUB&&GTAHUB.repos)||[]).length;
   var el=document.getElementById('boardTabs');
   if(!el)return;
+  var bw=((BUILDWATCH&&BUILDWATCH.projects)||[]).length;
   el.innerHTML=
     '<button class="tab '+(boardTab==='portwatch'?'on':'')+'" data-tab="portwatch">🏁 PortWatch 榜单<span class="cnt">'+pw+'</span></button>'+
-    '<button class="tab '+(boardTab==='gtahub'?'on':'')+'" data-tab="gtahub">🌐 GTAHUB 仓库榜<span class="cnt">'+hub+'</span></button>';
+    '<button class="tab '+(boardTab==='gtahub'?'on':'')+'" data-tab="gtahub">🌐 GTAHUB 仓库榜<span class="cnt">'+hub+'</span></button>'+
+    '<button class="tab '+(boardTab==='buildwatch'?'on':'')+'" data-tab="buildwatch">📊 BuildWatch 榜<span class="cnt">'+bw+'</span></button>';
   el.querySelectorAll('.tab').forEach(function(b){
     b.onclick=function(){
       boardTab=b.getAttribute('data-tab');
@@ -1032,6 +1126,68 @@ var projExpanded = false;
 function projToggle(){
   projExpanded = !projExpanded;
   renderProjects();
+}
+
+function renderBuildWatchBoard(){
+  var box=document.getElementById('board');
+  var d=BUILDWATCH||{};
+  var ps=d.projects||[];
+  if(!ps.length){
+    box.innerHTML='<div class="gh-head">⚠️ BuildWatch 数据暂未抓取到，稍后自动更新。</div>';
+    return;
+  }
+  var maxScore=ps[0].score||100;
+  var html='<div class="gh-head">数据来自 <a href="https://buildwatch.online/" target="_blank" rel="noopener">buildwatch.online</a>'+
+    ' · 共 '+ps.length+' 个构建 · 更新于 '+esc(fmtMD(d.updated)+' '+fmtAgo(d.updated))+
+    ' · <b>✓ 已验证</b> = 该站实测；<b>~ 估算</b> = 依据公开报告估算。</div>';
+  html+='<div class="thead"><span>#</span><span>项目 / 状态</span><span>分数</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
+
+  var NOW=Date.now(), SIX_H=6*3600*1000;
+  ps.forEach(function(p,i){
+    var updT=p.updated?new Date(p.updated).getTime():0;
+    var isNew=updT && (NOW-updT)<SIX_H;
+    var newBadge=isNew?'<span class="new-badge" title="近 6 小时有更新">new</span>':'';
+    var score=p.score||0;
+    var pct=maxScore>0?Math.round(score/maxScore*100):score;
+
+    /* 状态徽章 */
+    var stCls = p.comingSoon ? 'st-old' : (p.status==='Playable'?'st-test':'st-old');
+    var stTxt = esc(p.status||'—');
+    /* 验证标记 */
+    var verBadge = p.verified
+      ? '<span class="ver-tag ok">✓ 已验证</span>'
+      : '<span class="ver-tag est">~ 估算</span>';
+    /* 厂商 */
+    var vend=(p.vendor||[]).map(function(v){return v==='AMD'?'A卡':'N卡'}).join('/');
+    /* 指标 */
+    var m=p.metrics||{};
+    var mParts=[];
+    if(m.story && m.story!=='—') mParts.push('剧情 '+m.story);
+    if(m.stability && m.stability!=='—') mParts.push('稳定 '+m.stability);
+    if(m.graphics && m.graphics!=='—') mParts.push('画质 '+m.graphics);
+    /* 帧率 */
+    var fps=m.fps && m.fps!=='—' ? m.fps : '';
+
+    var links='';
+    if(p.url) links+='<a class="mini" href="'+esc(p.url)+'" target="_blank" rel="noopener">官网↗</a>';
+    links+='<a class="mini" href="https://buildwatch.online/" target="_blank" rel="noopener">BuildWatch↗</a>';
+
+    html+='<div class="rrow '+(i<3?'top':'')+'">'+
+      '<div class="rk">'+(i+1)+'</div>'+
+      '<div class="rname">'+esc(p.name)+' '+newBadge+' '+verBadge+
+      ' <span class="st '+stCls+'">'+stTxt+'</span>'+
+      (vend?'<span class="lang">'+vend+'</span>':'')+
+      '<div class="rmeta">'+esc(p.author||'')+(p.author?' · ':'')+esc(fmtMD(p.updated)+' 更新')+' · '+esc(fmtAgo(p.updated))+
+      (mParts.length?(' · '+mParts.join(' · ')):'')+'</div>'+
+      '</div>'+
+      '<div class="rpct" style="color:var(--cyan)">'+score+'%</div>'+
+      '<div class="rbar"><div class="bar"><i style="width:'+pct+'%;background:'+scoreColor(score)+'"></i></div></div>'+
+      '<div class="rfps">'+(fps||'—')+'<small>fps</small></div>'+
+      '<div class="rlinks">'+links+'</div></div>';
+  });
+  html+='<div class="bfoot">BuildWatch 评分 = 该站在统一 Xbox Series X 配置下实测的可玩度（含剧情/稳定性/画质）。'+
+         '<span class="new-badge">new</span> = 该构建近 6 小时有更新。已验证分数来自实测，估算分数来自公开报告。</div>';
+  box.innerHTML=html;
 }
 
 function renderProjects(){
@@ -1388,6 +1544,14 @@ def main():
         print(f"  [警告] GTAHUB 抓取失败: {str(ex)[:60]}")
         gtahub = {"updated": "", "repos": []}
 
+    # 抓取 BuildWatch 榜单
+    print("  [buildwatch] 抓取 BuildWatch 榜单...")
+    try:
+        buildwatch = fetch_buildwatch()
+    except Exception as ex:
+        print(f"  [警告] BuildWatch 抓取失败: {str(ex)[:60]}")
+        buildwatch = {"updated": "", "projects": []}
+
     # 访问量观察：GitHub 仓库流量（需要 GITHUB_TOKEN）
     print("  [traffic] 读取访问统计...")
     try:
@@ -1405,11 +1569,13 @@ def main():
     rel_payload = json.dumps(releases, ensure_ascii=False, separators=(",", ":"))
     hub_payload = json.dumps(gtahub, ensure_ascii=False, separators=(",", ":"))
     traffic_payload = json.dumps(traffic, ensure_ascii=False, separators=(",", ":"))
+    bw_payload = json.dumps(buildwatch, ensure_ascii=False, separators=(",", ":"))
     html = (TEMPLATE.replace("__SNAPSHOT__", payload)
                     .replace("__PRETRANS__", pretrans_payload)
                     .replace("__RELEASES__", rel_payload)
                     .replace("__GTAHUB__", hub_payload)
-                    .replace("__TRAFFIC__", traffic_payload))
+                    .replace("__TRAFFIC__", traffic_payload)
+                    .replace("__BUILDWATCH__", bw_payload))
     open(OUT, "w", encoding="utf-8").write(html)
     print(f"[OK] {OUT} ({len(html)} 字符)")
 
