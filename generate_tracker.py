@@ -1513,8 +1513,44 @@ function renderAll(){
    这样无论手机还是电脑都能拿到最新数据，也不受任何跨域限制。 */
 var PAGE_UPDATED=(DATA.community.updated||'');
 var checking=false;
+/* ===== 数据新鲜度：页面自带更新时间，过期就把状态标黄 ===== */
+var FRESH_WARN_MIN = 45;      /* 超过 45 分钟视为偏旧，提醒用户 */
+var STALE_MIN = 180;          /* 超过 3 小时视为过期 */
+
+function dataAgeMinutes(iso){
+  if(!iso) return null;
+  var t=new Date(iso).getTime();
+  if(isNaN(t)) return null;
+  return Math.max(0, Math.round((Date.now()-t)/60000));
+}
+
+function humanAge(min){
+  if(min==null) return '—';
+  if(min<1) return '刚刚';
+  if(min<60) return min+' 分钟前';
+  if(min<1440) return Math.round(min/60)+' 小时前';
+  return Math.round(min/1440)+' 天前';
+}
+
+/* 用页面自带的数据时间判断新鲜度（不是靠版本文件） */
+function checkFreshness(){
+  var age=dataAgeMinutes(DATA.community.updated);
+  var stamp=document.getElementById('stamp');
+  if(stamp){
+    stamp.textContent=(DATA.community.updated||'').slice(0,16).replace('T',' ')+' UTC'
+      +(age!=null?(' · '+humanAge(age)):'');
+  }
+  if(age==null) return;
+  if(age>STALE_MIN){
+    setDot('err','数据偏旧（'+humanAge(age)+'），后台更新可能被延迟');
+  }else if(age>FRESH_WARN_MIN){
+    setDot('','数据 '+humanAge(age)+' · 后台按计划更新');
+  }
+}
+
 function checkVersion(manual){
   if(checking)return;checking=true;
+  checkFreshness();
   var url='./version.json?t='+Date.now();
   fetch(url,{cache:'no-store'}).then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -1526,18 +1562,25 @@ function checkVersion(manual){
       setDot('ok','发现新数据，正在刷新…');
       if(manual)alert('发现新数据，即将自动刷新页面。');
       setTimeout(function(){location.reload(true)},600);
+      return;
+    }
+    /* 同版本：用数据时间告诉你这份数据有多旧 */
+    var age=dataAgeMinutes(remote||PAGE_UPDATED);
+    if(age!=null && age>STALE_MIN){
+      setDot('err','数据 '+humanAge(age)+' · 后台更新延迟中');
+      if(manual)alert('数据已 '+humanAge(age)+'。GitHub 定时任务可能被延迟，稍后会自动补上。');
     }else{
-      setDot('ok','已是最新 · '+new Date().toLocaleTimeString('zh-CN'));
-      if(manual)alert('当前已是最新数据（'+String(remote||PAGE_UPDATED).slice(0,16).replace('T',' ')+' UTC）');
+      setDot('ok','数据 '+humanAge(age)+' · 已是最新');
+      if(manual)alert('当前数据更新于 '+humanAge(age)+'。');
     }
   }).catch(function(){
     checking=false;
-    // 同源检测失败（例如 file:// 直接打开）时，退化为直接重载页面
+    var age=dataAgeMinutes(DATA.community.updated);
     if(manual){
       if(location.protocol==='file:'){alert('本地文件模式下无法检测更新，请刷新页面或重新生成文件。');}
       else{setDot('ok','正在刷新页面…');setTimeout(function(){location.reload(true)},400);}
     }else{
-      setDot('','检测更新失败，稍后重试');
+      setDot('','数据 '+(age!=null?humanAge(age):'未知')+' · 每次访问检测一次');
     }
   });
 }
@@ -1572,8 +1615,8 @@ function applyMode(){
 /* ===== 初始化 ===== */
 applyMode();
 renderAll();
-setDot('','每次访问检测新数据');
-// 只在页面加载时检测一次：有新版则提示，不做后台定时轮询
+setDot('','每次访问检测一次');
+// 页面加载时检测一次：既比对版本，也显示数据新鲜度
 setTimeout(function(){checkVersion(false)},2000);
 </script>
 <!-- 访问量观察：仅创作者版显示（访客版自动跳过） -->
