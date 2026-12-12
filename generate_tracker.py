@@ -167,6 +167,9 @@ def fetch_traffic(token=None, owner="gu1921859237-commits", repo="gta6-port-cn")
     return out
 
 
+BUILDWATCH_CACHE_DATA = {}
+
+
 def fetch_releases(community, token=None):
     """抓取排行榜前 N 个项目的 GitHub Releases（最多保留最新 3 个）。
     返回 {repo: [{tag, at, url}, ...]}，按发布时间倒序。
@@ -179,6 +182,14 @@ def fetch_releases(community, token=None):
         except Exception:
             cache = {}
     cached_data = cache.get("data") or {}
+    # 读取 BuildWatch 缓存，供扩展抓取范围使用
+    global BUILDWATCH_CACHE_DATA
+    BUILDWATCH_CACHE_DATA = {}
+    try:
+        if os.path.exists(BUILDWATCH_CACHE):
+            BUILDWATCH_CACHE_DATA = (json.load(open(BUILDWATCH_CACHE, encoding="utf-8")) or {}).get("data") or {}
+    except Exception:
+        BUILDWATCH_CACHE_DATA = {}
     fetched_at = cache.get("fetchedAt", "")
     # 缓存仍新鲜则直接返回
     try:
@@ -190,22 +201,47 @@ def fetch_releases(community, token=None):
         print(f"  [release] 缓存命中（{len(cached_data)} 个仓库）")
         return cached_data
 
-    # 排行榜前 N 名
+    # 收集要抓版本的仓库：PortWatch 榜前 N 名 + BuildWatch 榜的 GitHub 项目
+    repos = []
+    seen = set()
+
+    def add_repo(raw):
+        if not raw:
+            return
+        r = raw
+        if "github.com/" in r:
+            r = r.split("github.com/")[-1]
+            # 去掉 /releases、/tags 之类的尾部路径
+            for suffix in ("/releases", "/tags", "/tree"):
+                if suffix in r:
+                    r = r.split(suffix)[0]
+            r = r.strip("/")
+        # 只处理 owner/repo 形式的 GitHub 仓库
+        if r.count("/") == 1 and not r.startswith("git.") and not r.startswith("www."):
+            if r not in seen:
+                seen.add(r)
+                repos.append(r)
+
     rows = []
     for k, v in (community.get("builds") or {}).items():
         score = (v.get("lab") or {}).get("score") or 0
         if score > 0:
             rows.append((k, v, score))
     rows.sort(key=lambda r: -r[2])
+    for k, v, score in rows[:REL_MAX_BUILDS]:
+        add_repo(v.get("repo"))
+
+    # BuildWatch 榜：按分数排序，取前 12 个有 GitHub 仓库的项目
+    bw = BUILDWATCH_CACHE_DATA.get("projects") if isinstance(BUILDWATCH_CACHE_DATA, dict) else None
+    if bw:
+        for proj in sorted(bw, key=lambda x: -(x.get("score") or 0))[:12]:
+            add_repo(proj.get("url"))
+
+    print(f"  [release] 待抓取 {len(repos)} 个仓库")
 
     out = {}
     calls = 0
-    for k, v, score in rows[:REL_MAX_BUILDS]:
-        repo = v.get("repo")
-        if not repo or not repo.startswith("github.com") and "/" not in repo:
-            continue
-        if "github.com" in repo:
-            repo = repo.split("github.com/")[-1].strip("/")
+    for repo in repos:
         # 不再"有缓存就跳过"：每次都重新请求，保证版本是最新的
         out[repo] = cached_data.get(repo) or []
         try:
@@ -1270,10 +1306,28 @@ function renderBuildWatchBoard(){
 
   var NOW=Date.now(), SIX_H=6*3600*1000;
   list.forEach(function(p,i){   /* 只对已发布项目编号 */
-    var updT=p.updated?new Date(p.updated).getTime():0;
+    /* 版本：从 p.url 里取出 GitHub 仓库名再查 releases */
+    var rels=[];
+    if(p.url && p.url.indexOf('github.com')>=0){
+      var rk=p.url.split('github.com/').pop().split('/releases')[0].split('/tags')[0].replace(/^\/+|\/+$/g,'');
+      if(rk.split('/').length===2) rels=(DATA.releases&&DATA.releases[rk])||[];
+    }
+    /* 用最新版本时间优先，退回 BuildWatch 的 updated */
+    var newestAt = rels.length&&rels[0].at ? rels[0].at : p.updated;
+    var updT=newestAt?new Date(newestAt).getTime():0;
     var isNew=updT && (NOW-updT)<SIX_H;
     var newBadge=isNew?'<span class="new-badge" title="近 6 小时有更新">new</span>':'';
-    var updBadge=fmtUpd(p.updated);
+    var updBadge=fmtUpd(newestAt);
+    /* 版本标签（最多 3 个） */
+    var verHtml='';
+    if(rels.length){
+      verHtml='<div class="vers">'+rels.slice(0,3).map(function(x,j){
+        var md='';
+        if(x.at){var dd=new Date(x.at);if(!isNaN(dd.getTime()))md=String(dd.getMonth()+1).padStart(2,'0')+'-'+String(dd.getDate()).padStart(2,'0');}
+        return '<a class="ver'+(j===0?' latest':'')+'" href="'+esc(x.url||p.url)+'" target="_blank" rel="noopener">'+
+               (j===0?'★ ':'')+esc(x.tag||'版本')+(md?'<i>'+md+'</i>':'')+'</a>';
+      }).join('')+'</div>';
+    }
     var score=p.score||0;
     var pct=topAll>0?Math.round(score/topAll*100):score;
 
@@ -1304,7 +1358,7 @@ function renderBuildWatchBoard(){
       ' <span class="st '+stCls+'">'+stTxt+'</span>'+
       (vend?'<span class="lang">'+vend+'</span>':'')+
       '<div class="rmeta">'+esc(p.author||'')+(p.author?' · ':'')+updBadge+
-      (mParts.length?(' · '+mParts.join(' · ')):'')+'</div>'+
+      (mParts.length?(' · '+mParts.join(' · ')):'')+'</div>'+verHtml+
       '</div>'+
       '<div class="rpct" style="color:var(--cyan)">'+score+'%</div>'+
       '<div class="rbar"><div class="bar"><i style="width:'+pct+'%;background:'+scoreColor(score)+'"></i></div></div>'+
