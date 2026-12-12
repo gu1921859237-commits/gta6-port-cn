@@ -386,24 +386,23 @@ body>.wrap::before{
   position:relative;border:1px solid var(--line);border-radius:18px;
   padding:22px 26px 20px;margin-bottom:14px;overflow:hidden;
   background:linear-gradient(135deg,rgba(0,212,255,.10),rgba(165,91,255,.05) 42%,rgba(255,184,0,.04) 72%,transparent),
-             var(--glass);
-  backdrop-filter:blur(14px) saturate(1.15);
-  -webkit-backdrop-filter:blur(14px) saturate(1.15);
+             rgba(14,19,31,.86);
   box-shadow:0 10px 32px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.05);
 }
 /* ===== 主角人像装饰（不遮挡文字） ===== */
 .hero-deco{
   position:absolute;right:0;top:0;bottom:0;
-  width:min(620px,52%);
-  background:url("assets/deco/pair-club.webp") right center/cover no-repeat;
+  width:min(620px,52%);height:100%;
+  object-fit:cover;object-position:right center;
   opacity:.96;pointer-events:none;z-index:0;
+  border-radius:0 18px 18px 0;
 }
-.hero-deco::after{
-  content:"";position:absolute;inset:0;
-  background:linear-gradient(90deg,rgba(7,10,18,.82) 0%,rgba(7,10,18,.35) 26%,transparent 52%);
+.hero-deco-shade{
+  position:absolute;right:0;top:0;bottom:0;
+  width:min(620px,52%);pointer-events:none;z-index:0;
+  background:linear-gradient(90deg,rgba(7,10,18,.86) 0%,rgba(7,10,18,.38) 28%,transparent 56%);
 }
-.hero>*{position:relative;z-index:1}
-.hero .hero-deco{z-index:0}
+.hero>:not(.hero-deco):not(.hero-deco-shade){position:relative;z-index:1}
 .hero-logo{
   display:block;width:150px;height:auto;
   margin:0 0 12px;position:relative;z-index:1;
@@ -619,7 +618,8 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 <body><div class="wrap">
 
 <div class="hero">
-  <div class="hero-deco" aria-hidden="true"></div>
+  <img class="hero-deco" src="assets/deco/pair-club.webp" alt="" aria-hidden="true" loading="eager" decoding="async">
+  <div class="hero-deco-shade" aria-hidden="true"></div>
   <img class="hero-logo" src="assets/logo.png" alt="Grand Theft Auto VI" loading="eager" decoding="async">
   <span class="tag">可分享 · 15 分钟自动更新 · 汉化按钮</span>
   <h1>GTA6 <span>PC 移植</span>中文实时看板</h1>
