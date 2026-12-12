@@ -187,6 +187,105 @@ def fetch_releases(community, token=None):
     return out
 
 
+GTAHUB_CACHE = os.path.join(HERE, "gtahub.json")
+GTAHUB_TTL = 900
+GTAHUB_BASE = "https://git.gtahub.st/api/v1"
+GTAHUB_TOP = 24          # 抓前 24 名
+GTAHUB_REL_LIMIT = 12    # 只为前 12 名抓 releases
+
+
+def _gtahub_get(url):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "gta6-dashboard",
+        "Accept": "application/json",
+    })
+    return json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
+
+
+def fetch_gtahub():
+    """抓取 GTAHUB（Gitea 实例）的仓库榜单，按 stars 排序。
+    返回 {updated, repos:[{name,url,desc,stars,forks,lang,updated,new,versions[]}]}"""
+    # 缓存
+    cache = {}
+    if os.path.exists(GTAHUB_CACHE):
+        try:
+            cache = json.load(open(GTAHUB_CACHE, encoding="utf-8"))
+        except Exception:
+            cache = {}
+    try:
+        fresh = cache.get("fetchedAt") and (
+            time.time() - datetime.datetime.fromisoformat(
+                cache["fetchedAt"].replace("Z", "+00:00")).timestamp()) < GTAHUB_TTL
+    except Exception:
+        fresh = False
+    if fresh and cache.get("data"):
+        print(f"  [gtahub] 缓存命中（{len(cache['data'].get('repos') or [])} 个仓库）")
+        return cache["data"]
+
+    repos = []
+    per_page = 12
+    for page in range(1, 4):
+        try:
+            d = _gtahub_get(f"{GTAHUB_BASE}/repos/search?limit={per_page}&page={page}&sort=stars&order=desc")
+        except Exception as ex:
+            print(f"  [gtahub] page{page} 失败: {str(ex)[:50]}")
+            break
+        rows = d.get("data") or []
+        if not rows:
+            break
+        for r in rows:
+            if len(repos) >= GTAHUB_TOP:
+                break
+            repos.append({
+                "name": r.get("full_name") or "",
+                "url": r.get("html_url") or "",
+                "desc": (r.get("description") or "").strip(),
+                "stars": r.get("stars_count") or 0,
+                "forks": r.get("forks_count") or 0,
+                "lang": r.get("language") or "",
+                "updated": r.get("updated_at") or "",
+                "archived": bool(r.get("archived")),
+                "versions": [],
+            })
+        if len(repos) >= GTAHUB_TOP:
+            break
+        time.sleep(0.3)
+
+    # 为前 N 名抓 releases（最多 3 个）
+    for r in repos[:GTAHUB_REL_LIMIT]:
+        try:
+            rel = _gtahub_get(f"{GTAHUB_BASE}/repos/{r['name']}/releases?limit=5")
+            vs = []
+            for x in rel:
+                at = x.get("created_at") or x.get("published_at")
+                if at:
+                    vs.append({
+                        "tag": x.get("tag_name") or x.get("name") or "",
+                        "at": at,
+                        "url": x.get("html_url") or r["url"],
+                    })
+            vs.sort(key=lambda z: z["at"], reverse=True)
+            r["versions"] = vs[:3]
+        except Exception:
+            pass
+        time.sleep(0.2)
+
+    data = {
+        "updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "source": "git.gtahub.st",
+        "repos": repos,
+    }
+    try:
+        json.dump({
+            "fetchedAt": data["updated"],
+            "data": data,
+        }, open(GTAHUB_CACHE, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    except Exception:
+        pass
+    print(f"  [gtahub] 抓到 {len(repos)} 个仓库，{sum(1 for r in repos if r['versions'])} 个有版本")
+    return data
+
+
 def collect_english(snap):
     """收集需要翻译的英文文本"""
     arr = []
@@ -283,6 +382,25 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .ver.none{color:#4f5b73;background:transparent;border-color:#1b2436;cursor:default}
 /* 社区声音时间 */
 .vtime{font-size:8.5px;color:#5f6c85;margin-left:auto;white-space:nowrap}
+/* ===== 榜单切换标签 ===== */
+.tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.tab{font-size:11px;cursor:pointer;border:1px solid var(--line);background:var(--card);
+  color:var(--sub);border-radius:8px;padding:5px 13px;transition:.18s;font-weight:600}
+.tab:hover{border-color:#3f5070;color:var(--txt)}
+.tab.on{background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(165,91,255,.12));
+  border-color:rgba(0,212,255,.5);color:var(--cyan)}
+.tab .cnt{font-size:9px;opacity:.7;margin-left:3px}
+/* 星标热度条 */
+.star-bar{height:7px;background:#1d2740;border-radius:4px;overflow:hidden}
+.star-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ffb800,#ff6b00)}
+.lang{font-size:9px;background:#1a2234;border:1px solid var(--line);border-radius:5px;
+  padding:0 6px;color:#9fb4d8;margin-left:4px;white-space:nowrap}
+.gh-head{font-size:11px;color:var(--sub);margin-bottom:10px;padding:9px 12px;
+  background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.18);border-radius:9px}
+.gh-head b{color:var(--cyan)}
+.gh-head a{color:var(--cyan);text-decoration:none}
+.gh-head a:hover{text-decoration:underline}
+
 
 .fb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .fb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px;text-decoration:none;color:var(--txt);transition:.2s}.fb:hover{border-color:var(--cyan);transform:translateY(-2px)}
@@ -366,6 +484,7 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 <div class="kpis" id="kpis"></div>
 
 <div class="sec">实时排行榜 <small class="owner-only">社区实测分 · 每 15 分钟自动更新</small><small class="share-only">数据每 15 分钟更新</small></div>
+<div class="tabs" id="boardTabs"></div>
 <div class="board" id="board"></div>
 
 <div class="sec">社区反馈与入口 <small>全部可点击</small></div>
@@ -415,6 +534,7 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 var SNAPSHOT = __SNAPSHOT__;
 var DATA = JSON.parse(JSON.stringify(SNAPSHOT));
 var RELEASES = __RELEASES__;
+var GTAHUB = __GTAHUB__;
 DATA.releases = RELEASES;
 
 /* ===== 工具函数 ===== */
@@ -477,6 +597,8 @@ function renderKpis(){
   document.getElementById('kpis').innerHTML=html;
 }
 function renderBoard(){
+  renderBoardTabs();
+  if(boardTab==='gtahub'){ renderHubBoard(); return; }
   var d=DATA.community, builds=d.builds||{}, rows=[];
   for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)rows.push({k:k,v:b,s:s})}
   rows.sort(function(a,b){return b.s-a.s});
@@ -556,6 +678,90 @@ function renderBoard(){
      '<span class="new-badge">new</span> = 该启动器近 6 小时内发布过新版本；版本列表按更新时间倒序，最多显示最新 3 个。</div>';
   document.getElementById('board').innerHTML=h;
 }
+/* ===== 榜单切换 ===== */
+var boardTab='portwatch';
+
+function fmtAgo(iso){
+  if(!iso)return '';
+  var t=new Date(iso).getTime();
+  if(isNaN(t))return '';
+  var m=Math.round((Date.now()-t)/60000);
+  if(m<1)return '刚刚';
+  if(m<60)return m+' 分钟前';
+  if(m<1440)return Math.round(m/60)+' 小时前';
+  return Math.round(m/1440)+' 天前';
+}
+function fmtMD(iso){
+  if(!iso)return '';
+  var d=new Date(iso);
+  if(isNaN(d.getTime()))return '';
+  function p(n){return (''+n).padStart(2,'0')}
+  return p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+
+function renderBoardTabs(){
+  var pw=(DATA.community.builds?Object.keys(DATA.community.builds).length:0);
+  var hub=((GTAHUB&&GTAHUB.repos)||[]).length;
+  var el=document.getElementById('boardTabs');
+  if(!el)return;
+  el.innerHTML=
+    '<button class="tab '+(boardTab==='portwatch'?'on':'')+'" data-tab="portwatch">🏁 PortWatch 榜单<span class="cnt">'+pw+'</span></button>'+
+    '<button class="tab '+(boardTab==='gtahub'?'on':'')+'" data-tab="gtahub">🌐 GTAHUB 仓库榜<span class="cnt">'+hub+'</span></button>';
+  el.querySelectorAll('.tab').forEach(function(b){
+    b.onclick=function(){
+      boardTab=b.getAttribute('data-tab');
+      renderBoard();
+    };
+  });
+}
+
+function renderHubBoard(){
+  var box=document.getElementById('board');
+  var h=GTAHUB||{};
+  var repos=h.repos||[];
+  if(!repos.length){
+    box.innerHTML='<div class="gh-head">⚠️ GTAHUB 数据暂未抓取到，稍后自动更新。</div>';
+    return;
+  }
+  var maxStar=repos[0].stars||1;
+  var html='<div class="gh-head">数据来自 <a href="https://git.gtahub.st/explore/repos" target="_blank" rel="noopener">git.gtahub.st</a>'+
+    ' · 按 ⭐ star 热度排序 · 共 '+repos.length+' 个仓库 · 更新于 '+esc(fmtMD(h.updated)+' '+fmtAgo(h.updated))+
+    ' · 该站为代码托管平台，<b>无进度/帧率数据</b>，故以热度与版本展示。</div>';
+  html+='<div class="thead"><span>#</span><span>仓库 / 描述</span><span>热度</span><span>热度条</span><span>⭐</span><span style="text-align:right">链接</span></div>';
+
+  var NOW=Date.now(), SIX_H=6*3600*1000;
+  repos.forEach(function(r,i){
+    var updT=r.updated?new Date(r.updated).getTime():0;
+    var isNew=updT && (NOW-updT)<SIX_H;
+    var newBadge=isNew?'<span class="new-badge" title="近 6 小时有更新">new</span>':'';
+    var pct=maxStar>0?Math.round((r.stars||0)/maxStar*100):0;
+
+    var vers='';
+    if(r.versions&&r.versions.length){
+      vers='<div class="vers">'+r.versions.map(function(x,j){
+        var lab=(j===0?'★ ':'')+esc(x.tag||'版本');
+        var md=fmtMD(x.at);
+        return '<a class="ver'+(j===0?' latest':'')+'" href="'+esc(x.url||r.url)+'" target="_blank" rel="noopener" title="'+esc(x.tag||'')+'">'+
+               lab+(md?'<i>'+md+'</i>':'')+'</a>';
+      }).join('')+'</div>';
+    }
+
+    var desc=r.desc?(' · '+displayText(String(r.desc).slice(0,70))):'';
+    html+='<div class="rrow '+(i<3?'top':'')+'">'+
+      '<div class="rk">'+(i+1)+'</div>'+
+      '<div class="rname"><a href="'+esc(r.url)+'" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">'+esc(r.name)+'</a> '+newBadge+
+      (r.lang?'<span class="lang">'+esc(r.lang)+'</span>':'')+
+      '<div class="rmeta">'+esc(fmtMD(r.updated)+' 更新')+' · '+esc(fmtAgo(r.updated))+' · 🍴 '+r.forks+desc+'</div>'+
+      vers+'</div>'+
+      '<div class="rpct" style="color:var(--amber)">'+(r.stars||0)+'</div>'+
+      '<div class="rbar"><div class="star-bar"><i style="width:'+pct+'%"></i></div></div>'+
+      '<div class="rfps" style="color:var(--amber)">'+(r.stars||0)+'<small>star</small></div>'+
+      '<div class="rlinks"><a class="mini" href="'+esc(r.url)+'" target="_blank" rel="noopener">仓库↗</a></div></div>';
+  });
+  html+='<div class="bfoot">GTAHUB 为 Gitea 代码托管实例，榜单按 star 数排序；new 标识 = 该仓库近 6 小时有更新。版本列表按发布时间倒序，最多显示最新 3 个。</div>';
+  box.innerHTML=html;
+}
+
 function renderProjects(){
   var eff=DATA.tracker.efforts||[], order={tracked:0,watchlist:1};
   eff.sort(function(a,b){return (order[a.tier]||2)-(order[b.tier]||2)||((b.stats||{}).stars||0)-((a.stats||{}).stars||0)});
@@ -857,12 +1063,22 @@ def main():
         print(f"  [警告] 版本抓取失败: {str(ex)[:60]}")
         releases = {}
 
+    # 抓取 GTAHUB 榜单
+    print("  [gtahub] 抓取 GTAHUB 榜单...")
+    try:
+        gtahub = fetch_gtahub()
+    except Exception as ex:
+        print(f"  [警告] GTAHUB 抓取失败: {str(ex)[:60]}")
+        gtahub = {"updated": "", "repos": []}
+
     payload = json.dumps(snap, ensure_ascii=False, separators=(",", ":"))
     pretrans_payload = json.dumps(trans, ensure_ascii=False, separators=(",", ":"))
     rel_payload = json.dumps(releases, ensure_ascii=False, separators=(",", ":"))
+    hub_payload = json.dumps(gtahub, ensure_ascii=False, separators=(",", ":"))
     html = (TEMPLATE.replace("__SNAPSHOT__", payload)
                     .replace("__PRETRANS__", pretrans_payload)
-                    .replace("__RELEASES__", rel_payload))
+                    .replace("__RELEASES__", rel_payload)
+                    .replace("__GTAHUB__", hub_payload))
     open(OUT, "w", encoding="utf-8").write(html)
     print(f"[OK] {OUT} ({len(html)} 字符)")
 
