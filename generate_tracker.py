@@ -7,7 +7,7 @@ GTA6 中文看板生成器（自包含单文件 · 可分享 · 15分钟自动�
 生成的 HTML 内嵌全部数据快照（分享出去打开即看），前端每 15 分钟经多代理尝试更新，
 失败则保留内嵌数据。汉化按钮使用生成时预翻译的中文（内嵌），手机端无需联网。
 """
-import json, os, urllib.request, urllib.parse, datetime, time
+import json, os, re, urllib.request, urllib.parse, datetime, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "gta6-port-tracker.html")
@@ -306,16 +306,19 @@ def fetch_buildwatch():
 
     projects = []
     for p in data.get("projects") or []:
-        # vendor 归一化：可能是 ["nvidia","amd"] 也可能是 ["n","v","i","d","i","a"]
-        raw_v = "".join([str(x) for x in (p.get("vendor") or [])]).lower()
+        # vendor 归一化：可能是 ["nvidia","amd"]，也可能是被拆成字母的 ["n","v","i","d","i","a"]
+        raw = [str(x).lower().strip() for x in (p.get("vendor") or [])]
+        joined = "".join(raw)
+        rawset = set(raw)
         vs = []
-        if "nvidia" in raw_v or "n" in raw_v:
+        if "nvidia" in joined or rawset >= {"n", "v", "d"}:
             vs.append("NVIDIA")
-        if "amd" in raw_v or "a" in raw_v:
+        if "amd" in joined or rawset >= {"a", "m"}:
             vs.append("AMD")
         projects.append({
             "name": p.get("name") or "",
             "author": p.get("author") or "",
+            "avatar": p.get("avatar") or "",
             "score": p.get("score"),
             "status": p.get("status") or "",
             "verified": bool(p.get("verified")),
@@ -330,9 +333,26 @@ def fetch_buildwatch():
         })
     projects.sort(key=lambda x: -(x.get("score") or 0))
 
+    # 抓取倒计时时间点（预测可玩时间 / EXE 发布时间）
+    timers = {}
+    try:
+        js = urllib.request.urlopen(urllib.request.Request(
+            "https://buildwatch.online/script.js", headers={"User-Agent": "Mozilla/5.0"}),
+            timeout=15).read().decode("utf-8", "ignore")
+        m1 = re.search(r"predTarget\s*=\s*new Date\(\"([^\"]+)\"\)", js)
+        m2 = re.search(r"exeStart\s*=\s*new Date\(\"([^\"]+)\"\)", js)
+        if m1:
+            timers["predictAt"] = m1.group(1)
+        if m2:
+            timers["exeAt"] = m2.group(1)
+    except Exception as ex:
+        print(f"  [buildwatch] 时间点抓取失败: {str(ex)[:40]}")
+
     out = {
         "updated": data.get("updated") or "",
         "source": "buildwatch.online",
+        "predictAt": timers.get("predictAt") or "",
+        "exeAt": timers.get("exeAt") or "",
         "projects": projects,
     }
     try:
@@ -666,6 +686,41 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .star-bar{height:7px;background:#1d2740;border-radius:4px;overflow:hidden}
 .star-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ffb800,#ff6b00)}
 .ver-tag{font-size:8.5px;padding:1px 6px;border-radius:6px;margin-left:4px;white-space:nowrap;font-weight:600}
+.bw-head{background:rgba(10,14,24,.55);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.bw-src{font-size:10.5px;color:var(--sub);margin-bottom:12px}
+.bw-src a{color:var(--cyan);text-decoration:none}
+.bw-row{display:grid;grid-template-columns:64px 1fr 56px;align-items:center;gap:10px;margin-bottom:9px}
+.bw-tag{font-size:9px;font-weight:800;letter-spacing:.5px;border-radius:5px;padding:2px 0;text-align:center}
+.bw-tag.nv{background:rgba(118,185,0,.16);color:#8fd10a;border:1px solid rgba(118,185,0,.35)}
+.bw-tag.amd{background:rgba(237,28,36,.14);color:#ff6b72;border:1px solid rgba(237,28,36,.32)}
+.bw-barwrap{position:relative}
+.bw-bar{position:relative;height:9px;background:#1a2337;border-radius:5px;overflow:visible}
+.bw-bar i{display:block;height:100%;border-radius:5px;transition:width .8s ease}
+.bw-bar.nv i{background:linear-gradient(90deg,#76b900,#a8e01a)}
+.bw-bar.amd i{background:linear-gradient(90deg,#ed1c24,#ff6b72)}
+.bw-tick{position:absolute;top:-2px;width:2px;height:13px;background:rgba(255,255,255,.55);border-radius:1px;transform:translateX(-1px)}
+.bw-avs{display:flex;gap:3px;margin-top:5px;height:18px}
+.bw-av{width:18px;height:18px;border-radius:4px;object-fit:cover;background:#1a2337;border:1px solid rgba(255,255,255,.08)}
+.bw-pct{font-size:15px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.bw-pct.nv{color:#a8e01a}
+.bw-pct.amd{color:#ff6b72}
+.bw-timers{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 10px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
+.bw-timer{flex:1;min-width:150px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:9px;padding:8px 12px}
+.bw-tl{display:block;font-size:9px;color:var(--sub);margin-bottom:3px}
+.bw-timer b{font-size:15px;font-weight:800;color:var(--cyan);font-variant-numeric:tabular-nums;letter-spacing:.4px}
+.bw-timer b i{font-style:normal;font-size:9px;color:var(--sub);font-weight:400;margin:0 1px}
+.bw-timer b.hot{color:var(--amber)}
+.bw-pred{font-size:9px;color:var(--sub);align-self:center}
+.bw-filters{display:flex;gap:6px;flex-wrap:wrap}
+.bw-f{font-size:10px;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--sub);border-radius:7px;padding:4px 11px;transition:.18s;font-weight:600}
+.bw-f:hover{border-color:#3f5070;color:var(--txt)}
+.bw-f.on{background:rgba(0,212,255,.14);border-color:rgba(0,212,255,.45);color:var(--cyan)}
+.r-av{width:20px;height:20px;border-radius:5px;object-fit:cover;vertical-align:-5px;margin-right:6px;background:#1a2337;border:1px solid rgba(255,255,255,.08)}
+@media(max-width:640px){
+  .bw-row{grid-template-columns:52px 1fr 46px;gap:7px}
+  .bw-timer{min-width:100%}
+  .bw-timers{gap:7px}
+}
 .ver-tag.ok{background:rgba(46,213,115,.14);color:var(--green);border:1px solid rgba(46,213,115,.3)}
 .ver-tag.est{background:rgba(255,184,0,.12);color:var(--amber);border:1px solid rgba(255,184,0,.28)}
 .lang{font-size:9px;background:#1a2234;border:1px solid var(--line);border-radius:5px;
@@ -1128,6 +1183,39 @@ function projToggle(){
   renderProjects();
 }
 
+var bwFilter='all';
+var bwTimerStarted=false;
+
+function bwSetFilter(f){
+  bwFilter=f;
+  renderBuildWatchBoard();
+}
+
+function bwPad(n){return (n<10?'0':'')+n;}
+function bwFmtDur(ms){
+  if(!ms || ms<0) return '—';
+  var s=Math.floor(ms/1000);
+  var d=Math.floor(s/86400); s%=86400;
+  var h=Math.floor(s/3600);  s%=3600;
+  var m=Math.floor(s/60);    var sec=s%60;
+  return d+'<i>天</i> '+bwPad(h)+':'+bwPad(m)+':'+bwPad(sec);
+}
+
+function bwTick(){
+  var d=BUILDWATCH||{};
+  var now=Date.now();
+  var exeEl=document.getElementById('bwExeTimer');
+  var predEl=document.getElementById('bwPredTimer');
+  if(exeEl && d.exeAt){
+    var t=new Date(d.exeAt).getTime();
+    if(!isNaN(t)) exeEl.innerHTML=bwFmtDur(now-t);
+  }
+  if(predEl && d.predictAt){
+    var p=new Date(d.predictAt).getTime();
+    if(!isNaN(p)) predEl.innerHTML=bwFmtDur(p-now);
+  }
+}
+
 function renderBuildWatchBoard(){
   var box=document.getElementById('board');
   var d=BUILDWATCH||{};
@@ -1136,45 +1224,97 @@ function renderBuildWatchBoard(){
     box.innerHTML='<div class="gh-head">⚠️ BuildWatch 数据暂未抓取到，稍后自动更新。</div>';
     return;
   }
-  var maxScore=ps[0].score||100;
-  var html='<div class="gh-head">数据来自 <a href="https://buildwatch.online/" target="_blank" rel="noopener">buildwatch.online</a>'+
-    ' · 共 '+ps.length+' 个构建 · 更新于 '+esc(fmtMD(d.updated)+' '+fmtAgo(d.updated))+
-    ' · <b>✓ 已验证</b> = 该站实测；<b>~ 估算</b> = 依据公开报告估算。</div>';
-  html+='<div class="thead"><span>#</span><span>项目 / 状态</span><span>分数</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
+  var nv=[], amd=[];
+  ps.forEach(function(p){
+    var v=p.vendor||[];
+    if(v.indexOf('NVIDIA')>=0) nv.push(p);
+    if(v.indexOf('AMD')>=0) amd.push(p);
+  });
+  /* 分组分数：优先用官方 vendorScores，没有则用总分 */
+  function scoreOf(p,key){
+    var vs=p.vendorScores||{};
+    if(vs[key]!=null) return Number(vs[key])||0;
+    return p.score||0;
+  }
+  var topAll=ps[0].score||100;
+  var topNv=nv.length?Math.max.apply(null,nv.map(function(x){return scoreOf(x,'nvidia')})):0;
+  var topAmd=amd.length?Math.max.apply(null,amd.map(function(x){return scoreOf(x,'amd')})):0;
+
+  /* ---------- 头部：双分组进度条 + 倒计时 + 筛选 ---------- */
+  var head='<div class="bw-head">';
+  head+='<div class="bw-src">数据来自 <a href="https://buildwatch.online/" target="_blank" rel="noopener">buildwatch.online</a>'+
+        ' · 共 '+ps.length+' 个构建 · 更新于 '+esc(fmtMD(d.updated)+' '+fmtAgo(d.updated))+'</div>';
+
+  function bar(name,cls,top,list,filtKey){
+    var pct=topAll>0?Math.round(top/topAll*100):0;
+    var ticks=list.slice(0,12).map(function(p){
+      var left=topAll>0?Math.round(scoreOf(p,filtKey)/topAll*100):0;
+      return '<span class="bw-tick" style="left:'+left+'%" title="'+esc(p.name)+' '+scoreOf(p,filtKey)+'%"></span>';
+    }).join('');
+    var avatars=list.slice(0,8).map(function(p){
+      if(!p.avatar) return '';
+      return '<img class="bw-av" src="'+esc(p.avatar)+'" alt="'+esc(p.name)+'" loading="lazy" title="'+esc(p.name)+' '+scoreOf(p,filtKey)+'%">';
+    }).join('');
+    return '<div class="bw-row">'+
+      '<div class="bw-tag '+cls+'">'+name+'</div>'+
+      '<div class="bw-barwrap"><div class="bw-bar '+cls+'"><i style="width:'+pct+'%"></i>'+ticks+'</div>'+
+      '<div class="bw-avs">'+avatars+'</div></div>'+
+      '<div class="bw-pct '+cls+'">'+top+'%</div>'+
+    '</div>';
+  }
+  head+=bar('NVIDIA','nv',topNv,nv,'nvidia');
+  head+=bar('AMD','amd',topAmd,amd,'amd');
+
+  /* 倒计时 */
+  head+='<div class="bw-timers">'+
+    '<div class="bw-timer"><span class="bw-tl">⏱ 自 EXE 发布</span><b id="bwExeTimer">—</b></div>'+
+    '<div class="bw-timer"><span class="bw-tl">⏳ 预计可玩</span><b id="bwPredTimer" class="hot">—</b></div>'+
+    (d.predictAt?('<div class="bw-pred">目标 '+esc(String(d.predictAt).slice(0,10))+'</div>'):'')+
+  '</div>';
+
+  /* 筛选 */
+  head+='<div class="bw-filters">'+
+    '<button class="bw-f '+(bwFilter==='all'?'on':'')+'" data-f="all">全部 '+ps.length+'</button>'+
+    '<button class="bw-f '+(bwFilter==='nvidia'?'on':'')+'" data-f="nvidia">NVIDIA '+nv.length+'</button>'+
+    '<button class="bw-f '+(bwFilter==='amd'?'on':'')+'" data-f="amd">AMD '+amd.length+'</button>'+
+  '</div></div>';
+
+  /* ---------- 列表 ---------- */
+  var list = bwFilter==='nvidia'?nv : bwFilter==='amd'?amd : ps;
+  var html=head+'<div class="thead"><span>#</span><span>项目 / 状态</span><span>分数</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
 
   var NOW=Date.now(), SIX_H=6*3600*1000;
-  ps.forEach(function(p,i){
+  list.forEach(function(p,i){
     var updT=p.updated?new Date(p.updated).getTime():0;
     var isNew=updT && (NOW-updT)<SIX_H;
     var newBadge=isNew?'<span class="new-badge" title="近 6 小时有更新">new</span>':'';
     var score=p.score||0;
-    var pct=maxScore>0?Math.round(score/maxScore*100):score;
+    var pct=topAll>0?Math.round(score/topAll*100):score;
 
-    /* 状态徽章 */
     var stCls = p.comingSoon ? 'st-old' : (p.status==='Playable'?'st-test':'st-old');
     var stTxt = esc(p.status||'—');
-    /* 验证标记 */
     var verBadge = p.verified
       ? '<span class="ver-tag ok">✓ 已验证</span>'
       : '<span class="ver-tag est">~ 估算</span>';
-    /* 厂商 */
     var vend=(p.vendor||[]).map(function(v){return v==='AMD'?'A卡':'N卡'}).join('/');
-    /* 指标 */
     var m=p.metrics||{};
     var mParts=[];
-    if(m.story && m.story!=='—') mParts.push('剧情 '+m.story);
-    if(m.stability && m.stability!=='—') mParts.push('稳定 '+m.stability);
-    if(m.graphics && m.graphics!=='—') mParts.push('画质 '+m.graphics);
-    /* 帧率 */
-    var fps=m.fps && m.fps!=='—' ? m.fps : '';
+    if(m.story && m.story!=='N/A' && m.story!=='—') mParts.push('剧情 '+m.story);
+    if(m.stability && m.stability!=='N/A' && m.stability!=='—') mParts.push('稳定 '+m.stability);
+    if(m.graphics && m.graphics!=='N/A' && m.graphics!=='—') mParts.push('画质 '+m.graphics);
+    var fps=m.fps && m.fps!=='N/A' && m.fps!=='—' ? m.fps : '';
 
     var links='';
     if(p.url) links+='<a class="mini" href="'+esc(p.url)+'" target="_blank" rel="noopener">官网↗</a>';
     links+='<a class="mini" href="https://buildwatch.online/" target="_blank" rel="noopener">BuildWatch↗</a>';
 
+    var av = p.avatar
+      ? '<img class="r-av" src="'+esc(p.avatar)+'" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+      : '';
+
     html+='<div class="rrow '+(i<3?'top':'')+'">'+
       '<div class="rk">'+(i+1)+'</div>'+
-      '<div class="rname">'+esc(p.name)+' '+newBadge+' '+verBadge+
+      '<div class="rname">'+av+esc(p.name)+' '+newBadge+' '+verBadge+
       ' <span class="st '+stCls+'">'+stTxt+'</span>'+
       (vend?'<span class="lang">'+vend+'</span>':'')+
       '<div class="rmeta">'+esc(p.author||'')+(p.author?' · ':'')+esc(fmtMD(p.updated)+' 更新')+' · '+esc(fmtAgo(p.updated))+
@@ -1185,9 +1325,19 @@ function renderBuildWatchBoard(){
       '<div class="rfps">'+(fps||'—')+'<small>fps</small></div>'+
       '<div class="rlinks">'+links+'</div></div>';
   });
-  html+='<div class="bfoot">BuildWatch 评分 = 该站在统一 Xbox Series X 配置下实测的可玩度（含剧情/稳定性/画质）。'+
-         '<span class="new-badge">new</span> = 该构建近 6 小时有更新。已验证分数来自实测，估算分数来自公开报告。</div>';
+  html+='<div class="bfoot">BuildWatch 评分 = 该站在统一 Xbox Series X 配置下实测的可玩度。'+
+         '<span class="new-badge">new</span> = 近 6 小时有更新。✓ 已验证来自实测，~ 估算来自公开报告。</div>';
   box.innerHTML=html;
+
+  /* 绑定筛选 + 启动倒计时 */
+  box.querySelectorAll('.bw-f').forEach(function(b){
+    b.onclick=function(){ bwSetFilter(b.getAttribute('data-f')); };
+  });
+  bwTick();
+  if(!bwTimerStarted){
+    bwTimerStarted=true;
+    setInterval(bwTick, 1000);
+  }
 }
 
 function renderProjects(){
