@@ -214,6 +214,10 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .csum{font-size:10.8px;color:#aab5cb;margin:7px 0}
 .bad{font-size:9px;padding:1px 6px;border-radius:8px;background:rgba(0,212,255,.12);color:var(--cyan);border:1px solid rgba(0,212,255,.3);margin-left:5px}
 .bad.nuke{background:rgba(255,71,87,.12);color:var(--red);border-color:rgba(255,71,87,.3)}.bad.watch{background:rgba(139,152,176,.12);color:var(--sub);border-color:var(--line)}
+/* 项目卡片折叠按钮 */
+.proj-more{grid-column:1/-1;text-align:center;padding:10px 0 2px}
+.proj-more .btn{font-size:11.5px;padding:9px 20px;border-radius:10px}
+.proj-more .btn .rest{font-size:9.5px;color:var(--sub);margin-left:7px;font-weight:400}
 .clinks{display:flex;gap:6px;flex-wrap:wrap}.lnk{font-size:10px;color:#b8c2d6;background:#1a2234;border:1px solid var(--line);border-radius:6px;padding:2px 8px;text-decoration:none}.lnk:hover{border-color:var(--cyan);color:var(--cyan)}
 .lnk.gh{color:var(--green);border-color:rgba(46,213,115,.3)}.lnk.dm{color:var(--red);border-color:rgba(255,71,87,.3)}
 .news{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 17px}.news-item{padding:10px 0;border-bottom:1px solid #1b2436}.news-item:last-child{border-bottom:none}
@@ -588,11 +592,21 @@ function renderHubBoard(){
   box.innerHTML=html;
 }
 
+var PROJ_LIMIT = 10;
+var projExpanded = false;
+
+function projToggle(){
+  projExpanded = !projExpanded;
+  renderProjects();
+}
+
 function renderProjects(){
   var eff=DATA.tracker.efforts||[], order={tracked:0,watchlist:1};
   eff.sort(function(a,b){return (order[a.tier]||2)-(order[b.tier]||2)||((b.stats||{}).stars||0)-((a.stats||{}).stars||0)});
+  var total = eff.length;
+  var show = projExpanded ? total : Math.min(PROJ_LIMIT, total);
   var h='';
-  eff.forEach(function(x){
+  eff.slice(0, show).forEach(function(x){
     var repo=repoUrl(x.repo),proof=x.proof||{},st=x.stats||{},gta=x.gta||{};
     var links='';
     if(repo)links+='<a class="lnk gh" href="'+esc(repo)+'" target="_blank" rel="noopener">📦 源码仓库</a>';
@@ -607,9 +621,23 @@ function renderProjects(){
        '<div class="csum">'+displayText(x.summary||'')+'</div>'+
        '<div class="clinks">'+links+'</div></div>';
   });
+  /* 折叠按钮 */
+  if(total > PROJ_LIMIT){
+    var hiddenN = total - show;
+    h+='<div class="proj-more">'+
+       (projExpanded
+         ? '<button class="btn" id="projToggleBtn">收起 ▲（仅看前 '+PROJ_LIMIT+' 个）</button>'
+         : '<button class="btn" id="projToggleBtn">展开全部 '+total+' 个 ▼<span class="rest">还有 '+hiddenN+' 个</span></button>')+
+       '</div>';
+  }
   document.getElementById('projects').innerHTML=h;
-  document.getElementById('projCnt').textContent=eff.length+' 个 · 源码/视频/DMCA 一键跳转';
+  var btn=document.getElementById('projToggleBtn');
+  if(btn) btn.onclick=projToggle;
+  document.getElementById('projCnt').textContent = projExpanded
+    ? (total+' 个 · 已全部展开')
+    : (total+' 个 · 显示前 '+Math.min(PROJ_LIMIT,total)+' 个');
 }
+
 function renderMods(){
   var mods=DATA.mods.mods||[],h='';
   mods.slice(0,14).forEach(function(m){
