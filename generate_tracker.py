@@ -507,368 +507,52 @@ TEMPLATE = r"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>GTA6 移植项目 · 中文实时看板</title>
-<style>
-:root{
-  --bg:#070a12;--card:rgba(17,23,37,.62);--card2:rgba(13,19,32,.72);
-  --line:rgba(120,150,205,.16);--line-hi:rgba(0,212,255,.42);
-  --txt:#eaf0fa;--sub:#8b98b0;
-  --amber:#ffb800;--cyan:#00d4ff;--red:#ff4757;--green:#2ed573;--purple:#a55bff;
-  --glass:rgba(16,22,36,.58);--glass-hi:rgba(22,31,50,.72);
-  --neon:rgba(0,212,255,.55);--neon2:rgba(255,184,0,.5);
-}
+<style>:root{color-scheme:dark;--bg:#0d0e19;--txt:#f6f5fc;--sub:#b3b5cc;--line:#ffffff17;--cyan:#65e4df;--amber:#ffbe83;--green:#83eaa9;--purple:#c2adff;--red:#ff819e;--pink:#ff8cac;--paper:rgba(25,26,45,.94);--edge:18px;--space:20px;--mast:65px}
 *{box-sizing:border-box;margin:0;padding:0}
-body{
-  background:var(--bg);color:var(--txt);
-  font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-  line-height:1.6;padding:22px 16px 50px;
-  position:relative;min-height:100vh;overflow-x:hidden;
-}
-/* 背景图：模糊 + 压暗 */
-body::before{
-  content:"";position:fixed;inset:-4%;z-index:-3;
-  background:url("assets/bg-vicecity.jpg") center 35%/cover no-repeat;
-  filter:blur(5px) brightness(.68) saturate(1.05);
-  transform:scale(1.04);pointer-events:none;
-}
-/* 半透明暗色遮罩，保证文字清晰 */
-body::after{
-  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
-  background:
-    linear-gradient(180deg,rgba(6,9,17,.50) 0%,rgba(6,9,17,.64) 40%,rgba(6,9,17,.80) 100%),
-    radial-gradient(900px 520px at 12% -8%,rgba(0,120,180,.20),transparent 62%),
-    radial-gradient(760px 460px at 108% 4%,rgba(150,40,120,.18),transparent 58%);
-}
-/* 顶部霓虹光带 */
-body>.wrap::before{
-  content:"";display:block;height:2px;margin:0 0 16px;border-radius:2px;
-  background:linear-gradient(90deg,transparent,rgba(0,212,255,.55),rgba(255,184,0,.5),rgba(165,91,255,.45),transparent);
-  filter:blur(.4px);opacity:.85;
-}
-.wrap{max-width:1120px;margin:0 auto}
-.hero{
-  position:relative;border:1px solid var(--line);border-radius:18px;
-  padding:22px 26px 20px;margin-bottom:14px;overflow:hidden;
-  background:linear-gradient(135deg,rgba(0,212,255,.10),rgba(165,91,255,.05) 42%,rgba(255,184,0,.04) 72%,transparent),
-             rgba(14,19,31,.86);
-  box-shadow:0 10px 32px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.05);
-}
-/* ===== 主角人像装饰（不遮挡文字） ===== */
-.hero-deco{
-  position:absolute;right:0;top:0;bottom:0;
-  width:min(640px,54%);height:100%;
-  object-fit:cover;object-position:62% 34%;
-  opacity:.96;pointer-events:none;z-index:0;
-  border-radius:0 18px 18px 0;
-}
-.hero-deco-shade{
-  position:absolute;right:0;top:0;bottom:0;
-  width:min(640px,54%);pointer-events:none;z-index:0;
-  background:linear-gradient(90deg,
-    rgba(9,12,20,.97) 0%,
-    rgba(9,12,20,.90) 10%,
-    rgba(9,12,20,.68) 26%,
-    rgba(9,12,20,.40) 42%,
-    rgba(9,12,20,.16) 58%,
-    rgba(9,12,20,.04) 72%,
-    transparent 86%);
-}
-.hero>:not(.hero-deco):not(.hero-deco-shade){position:relative;z-index:1}
-.hero-logo{
-  display:block;width:150px;height:auto;
-  margin:0 0 12px;position:relative;z-index:1;
-}
-@media(max-width:900px){
-  /* 窄屏隐藏 hero 人像，避免挤压文字 */
-  .hero-deco{display:none}
-  .tail-deco{height:150px}
-  .tail-deco .t1,.tail-deco .t2{opacity:.26}
-}
-@media(max-width:640px){
-  .hero-logo{width:136px;max-width:52%}
-  .tail-deco{height:110px;margin:16px 0 4px}
-  /* 移动端：降低模糊开销，保证流畅 */
-  body::before{filter:blur(4px) brightness(.36) saturate(.85)}
-  .hero,.kpi,.card,.listbox,.voice,.board,.tabs{
-    backdrop-filter:blur(8px) saturate(1.05);
-    -webkit-backdrop-filter:blur(8px) saturate(1.05);
-  }
-  .hero{padding:18px 18px 16px}
-  .kpi,.card,.voice{clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
-}
-/* 减少动态效果偏好 */
-@media(prefers-reduced-motion:reduce){
-  .kpi,.card,.voice,.listbox,.tabs,.hero{transition:none}
-  .kpi:hover,.card:hover,.voice:hover,.listbox:hover,.tabs:hover{transform:none}
-  .new-badge{animation:none}
-}
-.tag{font-size:11px;letter-spacing:2px;color:var(--cyan);border:1px solid rgba(0,212,255,.4);border-radius:20px;padding:2px 11px;display:inline-block;margin-bottom:8px}
-h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var(--cyan),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p{color:var(--sub);font-size:12.5px;max-width:min(560px,56%)}.hero .stamp{font-size:11px;color:#6f7d96;margin-top:8px}.hero .stamp b{color:var(--cyan)}
-.toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-/* ===== 访问量观察（仅创作者版） ===== */
-.visits{
-  display:flex;gap:11px;flex-wrap:wrap;align-items:center;
-  background:var(--glass);border:1px solid var(--line);border-radius:11px;
-  padding:9px 15px;margin-bottom:14px;font-size:11px;color:var(--sub);
-  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-}
-.visits .vs-item{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
-.visits .vs-item b{
-  color:var(--cyan);font-size:14px;font-weight:800;
-  font-variant-numeric:tabular-nums;letter-spacing:.3px;
-}
-.visits .vs-sep{color:#3a4761;font-size:12px}
-.visits .vs-note{margin-left:auto;font-size:9.5px;color:#5f6c85;white-space:nowrap}
-.visits .vs-note.ok{color:var(--green)}
-.visits .vs-note.err{color:var(--amber)}
-.visits .vs-badge{height:17px;vertical-align:-4px;margin-left:5px;border-radius:3px}
-@media(max-width:640px){
-  .visits{gap:8px;padding:8px 12px;font-size:10.5px}
-  .visits .vs-item b{font-size:13px}
-  .visits .vs-note{margin-left:0;width:100%}
-}
-.btn{font-size:12px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:9px;padding:8px 14px;transition:.2s}
-.btn:hover{border-color:var(--cyan);color:var(--cyan)}
-.btn.primary{background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(165,91,255,.16));border-color:rgba(0,212,255,.4);color:var(--cyan);font-weight:600}
-.btn.on{background:linear-gradient(135deg,rgba(46,213,115,.18),rgba(0,212,255,.12));border-color:var(--green);color:var(--green)}
-.live-dot{width:8px;height:8px;border-radius:50%;background:var(--amber);display:inline-block;margin-right:6px;box-shadow:0 0 0 3px rgba(255,184,0,.12)}
-.live-dot.ok{background:var(--green);box-shadow:0 0 0 3px rgba(46,213,115,.12)}
-.live-dot.err{background:var(--red);box-shadow:0 0 0 3px rgba(255,71,87,.12)}
-.sync{font-size:11px;color:var(--sub);margin-left:auto}
-.notice{background:rgba(46,213,115,.07);border:1px solid rgba(46,213,115,.28);border-radius:10px;padding:10px 14px;font-size:11.5px;color:#a8d8bd;margin-bottom:14px}.notice b{color:var(--green)}
-.pin{background:rgba(255,184,0,.08);border:1px solid rgba(255,184,0,.26);border-radius:10px;padding:9px 14px;font-size:11.5px;color:#e7c98a;margin-bottom:14px}.pin b{color:var(--amber)}
-.sec{font-size:15px;margin:20px 0 9px;display:flex;align-items:center;gap:9px}.sec:before{content:"";width:4px;height:15px;border-radius:3px;background:linear-gradient(var(--cyan),var(--purple))}.sec small{font-size:10px;color:var(--sub);font-weight:400;margin-left:auto}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.kpi{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:13px 15px}.kpi .v{font-size:22px;font-weight:700}.kpi .l{font-size:10.5px;color:var(--sub);margin-top:4px}
-.cyan{color:var(--cyan)}.amber{color:var(--amber)}.green{color:var(--green)}.purple{color:var(--purple)}.red{color:var(--red)}
-.board{
-  background:var(--glass);border:1px solid var(--line);border-radius:14px;overflow:hidden;
-  box-shadow:0 6px 22px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.045);
-}
-.board:hover{border-color:rgba(0,212,255,.26)}
-.thead,.rrow{display:grid;grid-template-columns:26px 1.5fr 50px 1fr 48px 100px;align-items:center;gap:9px;padding:9px 14px}
-.thead{font-size:10px;color:var(--sub);background:var(--card2);border-bottom:1px solid var(--line)}
-.rrow{border-bottom:1px solid #1b2436;font-size:12px}.rrow:last-child{border-bottom:none}.rrow.top{background:linear-gradient(90deg,rgba(255,184,0,.06),transparent 60%)}
-.rk{text-align:center;font-weight:800;color:#5f6c85}.rrow.top .rk{color:var(--amber)}
-.rname{font-weight:700;font-size:12.5px}.rmeta{font-size:9.5px;color:var(--sub);font-weight:400}
-.st{font-size:9px;padding:0 6px;border-radius:8px;margin-left:5px;vertical-align:middle}.st-test{background:rgba(46,213,115,.15);color:var(--green)}.st-old{background:rgba(139,152,176,.15);color:var(--sub)}
-.rpct{font-weight:800;color:var(--amber);font-variant-numeric:tabular-nums}
-.bar{height:7px;background:#1d2740;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;border-radius:4px}
-.rfps{color:var(--cyan);font-weight:700;text-align:right;font-variant-numeric:tabular-nums}.rfps small{font-size:9px;color:var(--sub);font-weight:400}
-.rlinks{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}.mini{font-size:9.5px;color:var(--cyan);text-decoration:none;border:1px solid rgba(0,212,255,.25);border-radius:5px;padding:1px 6px}.mini:hover{background:rgba(0,212,255,.1)}
-.bfoot{font-size:10px;color:var(--sub);padding:9px 14px;background:var(--card2);border-top:1px solid var(--line)}
-/* ===== 新版标识 / 版本列表 ===== */
-.new-badge{display:inline-block;font-size:8.5px;font-weight:800;letter-spacing:.5px;
-  background:linear-gradient(135deg,#ff4757,#ff8c00);color:#fff;border-radius:5px;
-  padding:1px 6px;margin-left:5px;vertical-align:middle;animation:pulseNew 2s infinite}
-@keyframes pulseNew{0%,100%{opacity:1}50%{opacity:.55}}
-.newtip{font-size:9px;color:#ffb066;margin-top:3px;font-weight:600}
-.vers{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
-.ver{font-size:8.5px;color:#9fb4d8;background:#16203a;border:1px solid #24314d;
-  border-radius:5px;padding:1px 6px;text-decoration:none;display:inline-flex;align-items:center;gap:3px;
-  transition:.15s;white-space:nowrap}
-.ver:hover{border-color:var(--cyan);color:var(--cyan);background:rgba(0,212,255,.08)}
-.ver.latest{color:var(--amber);border-color:rgba(255,184,0,.4);background:rgba(255,184,0,.08);font-weight:700}
-.ver.latest:hover{background:rgba(255,184,0,.15)}
-.ver i{font-style:normal;color:#6b7a94;font-size:7.5px}
-.ver.none{color:#4f5b73;background:transparent;border-color:#1b2436;cursor:default}
-/* 社区声音时间 */
-.vtime{font-size:8.5px;color:#5f6c85;margin-left:auto;white-space:nowrap}
-/* ===== 榜单切换标签 ===== */
-.tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
-.tab{font-size:11px;cursor:pointer;border:1px solid var(--line);background:var(--card);
-  color:var(--sub);border-radius:8px;padding:5px 13px;transition:.18s;font-weight:600}
-.tab:hover{border-color:#3f5070;color:var(--txt)}
-.tab.on{background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(165,91,255,.12));
-  border-color:rgba(0,212,255,.5);color:var(--cyan)}
-.tab .cnt{font-size:9px;opacity:.7;margin-left:3px}
-/* 星标热度条 */
-.star-bar{height:7px;background:#1d2740;border-radius:4px;overflow:hidden}
-.star-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ffb800,#ff6b00)}
-.ver-tag{font-size:8.5px;padding:1px 6px;border-radius:6px;margin-left:4px;white-space:nowrap;font-weight:600}
-.bw-head{background:rgba(10,14,24,.55);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
-.bw-src{font-size:10.5px;color:var(--sub);margin-bottom:12px}
-.bw-src a{color:var(--cyan);text-decoration:none}
-.bw-row{display:grid;grid-template-columns:64px 1fr 56px;align-items:center;gap:10px;margin-bottom:9px}
-.bw-tag{font-size:9px;font-weight:800;letter-spacing:.5px;border-radius:5px;padding:2px 0;text-align:center}
-.bw-tag.nv{background:rgba(118,185,0,.16);color:#8fd10a;border:1px solid rgba(118,185,0,.35)}
-.bw-tag.amd{background:rgba(237,28,36,.14);color:#ff6b72;border:1px solid rgba(237,28,36,.32)}
-.bw-barwrap{position:relative}
-.bw-bar{position:relative;height:9px;background:#1a2337;border-radius:5px;overflow:visible}
-.bw-bar i{display:block;height:100%;border-radius:5px;transition:width .8s ease}
-.bw-bar.nv i{background:linear-gradient(90deg,#76b900,#a8e01a)}
-.bw-bar.amd i{background:linear-gradient(90deg,#ed1c24,#ff6b72)}
-.bw-tick{position:absolute;top:-2px;width:2px;height:13px;background:rgba(255,255,255,.55);border-radius:1px;transform:translateX(-1px)}
-.bw-avs{display:flex;gap:3px;margin-top:5px;height:18px}
-.bw-av{width:18px;height:18px;border-radius:4px;object-fit:cover;background:#1a2337;border:1px solid rgba(255,255,255,.08)}
-.bw-pct{font-size:15px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
-.bw-pct.nv{color:#a8e01a}
-.bw-pct.amd{color:#ff6b72}
-.bw-timers{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 10px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
-.bw-timer{flex:1;min-width:150px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:9px;padding:8px 12px}
-.bw-tl{display:block;font-size:9px;color:var(--sub);margin-bottom:3px}
-.bw-timer b{font-size:15px;font-weight:800;color:var(--cyan);font-variant-numeric:tabular-nums;letter-spacing:.4px}
-.bw-timer b i{font-style:normal;font-size:9px;color:var(--sub);font-weight:400;margin:0 1px}
-.bw-timer b.hot{color:var(--amber)}
-.bw-pred{font-size:9px;color:var(--sub);align-self:center}
-.bw-filters{display:flex;gap:6px;flex-wrap:wrap}
-.bw-f{font-size:10px;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--sub);border-radius:7px;padding:4px 11px;transition:.18s;font-weight:600}
-.bw-f:hover{border-color:#3f5070;color:var(--txt)}
-.bw-f.on{background:rgba(0,212,255,.14);border-color:rgba(0,212,255,.45);color:var(--cyan)}
-.r-av{width:20px;height:20px;border-radius:5px;object-fit:cover;vertical-align:-5px;margin-right:6px;background:#1a2337;border:1px solid rgba(255,255,255,.08)}
-@media(max-width:640px){
-  .bw-row{grid-template-columns:52px 1fr 46px;gap:7px}
-  .bw-timer{min-width:100%}
-  .bw-timers{gap:7px}
-}
-.ver-tag.ok{background:rgba(46,213,115,.14);color:var(--green);border:1px solid rgba(46,213,115,.3)}
-.ver-tag.est{background:rgba(255,184,0,.12);color:var(--amber);border:1px solid rgba(255,184,0,.28)}
-.lang{font-size:9px;background:#1a2234;border:1px solid var(--line);border-radius:5px;
-  padding:0 6px;color:#9fb4d8;margin-left:4px;white-space:nowrap}
-.gh-head{font-size:11px;color:var(--sub);margin-bottom:10px;padding:9px 12px;
-  background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.18);border-radius:9px}
-.gh-head b{color:var(--cyan)}
-.gh-head a{color:var(--cyan);text-decoration:none}
-.gh-head a:hover{text-decoration:underline}
-
-
-.fb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.fb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px;text-decoration:none;color:var(--txt);transition:.2s}.fb:hover{border-color:var(--cyan);transform:translateY(-2px)}
-.fb b{display:block;font-size:12.5px;margin-bottom:3px}.fb span{font-size:10.5px;color:var(--sub)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-/* 统一玻璃卡片基类 */
-.kpi,.board,.card,.listbox,.voice,.hero,.frame-wrap,.tabs{
-  backdrop-filter:blur(12px) saturate(1.12);
-  -webkit-backdrop-filter:blur(12px) saturate(1.12);
-}
-.kpi,.card,.listbox,.voice,.tabs{
-  background:var(--glass);
-  border:1px solid var(--line);
-  box-shadow:0 4px 16px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.045);
-  transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease,background .22s ease;
-}
-.kpi:hover,.card:hover,.voice:hover,.listbox:hover,.tabs:hover{
-  transform:translateY(-2px);
-  border-color:var(--line-hi);
-  background:var(--glass-hi);
-  box-shadow:0 8px 26px rgba(0,0,0,.42),0 0 0 1px rgba(0,212,255,.10),inset 0 1px 0 rgba(255,255,255,.06);
-}
-/* GTA 风格切角（左上 / 右下） */
-.card,.kpi,.voice{
-  position:relative;
-  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
-}
-/* 切角处的霓虹斜边（左上：青色） */
-.card::after,.kpi::after,.voice::after{
-  content:"";position:absolute;pointer-events:none;
-  left:0;top:0;width:23px;height:23px;
-  background:linear-gradient(135deg,transparent calc(50% - 1.2px),var(--cyan) calc(50% - 1.2px) calc(50% + 0.4px),transparent calc(50% + 0.4px));
-  opacity:.75;filter:drop-shadow(0 0 3px rgba(0,212,255,.55));
-}
-/* 切角处的霓虹斜边（右下：琥珀） */
-.card::before,.kpi::before,.voice::before{
-  content:"";position:absolute;pointer-events:none;
-  right:0;bottom:0;width:23px;height:23px;
-  background:linear-gradient(315deg,transparent calc(50% - 1.2px),var(--amber) calc(50% - 1.2px) calc(50% + 0.4px),transparent calc(50% + 0.4px));
-  opacity:.62;filter:drop-shadow(0 0 3px rgba(255,184,0,.45));
-}
-.card{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.cname{font-size:12.5px;font-weight:700}.cmeta{font-size:10px;color:var(--sub);margin-top:2px}
-.csum{font-size:10.8px;color:#aab5cb;margin:7px 0}
-.bad{font-size:9px;padding:1px 6px;border-radius:8px;background:rgba(0,212,255,.12);color:var(--cyan);border:1px solid rgba(0,212,255,.3);margin-left:5px}
-.bad.nuke{background:rgba(255,71,87,.12);color:var(--red);border-color:rgba(255,71,87,.3)}.bad.watch{background:rgba(139,152,176,.12);color:var(--sub);border-color:var(--line)}
-/* 项目卡片折叠按钮 */
-.proj-more{grid-column:1/-1;text-align:center;padding:10px 0 2px}
-.proj-more .btn{font-size:11.5px;padding:9px 20px;border-radius:10px}
-.proj-more .btn .rest{font-size:9.5px;color:var(--sub);margin-left:7px;font-weight:400}
-.clinks{display:flex;gap:6px;flex-wrap:wrap}.lnk{font-size:10px;color:#b8c2d6;background:#1a2234;border:1px solid var(--line);border-radius:6px;padding:2px 8px;text-decoration:none}.lnk:hover{border-color:var(--cyan);color:var(--cyan)}
-.lnk.gh{color:var(--green);border-color:rgba(46,213,115,.3)}.lnk.dm{color:var(--red);border-color:rgba(255,71,87,.3)}
-.news{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 17px}.news-item{padding:10px 0;border-bottom:1px solid #1b2436}.news-item:last-child{border-bottom:none}
-.nd{font-size:10px;color:var(--sub)}.cat{color:var(--purple);margin-left:6px}.nt{font-size:12px;font-weight:600;margin:2px 0}.ndek{font-size:10.5px;color:#9faac0}
-.nsrc{margin-top:4px;display:flex;gap:7px;flex-wrap:wrap}.nsrc a{font-size:9.5px;color:var(--cyan);text-decoration:none;border:1px solid rgba(0,212,255,.25);border-radius:5px;padding:1px 6px}.nsrc a:hover{background:rgba(0,212,255,.1)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.listbox{background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:14px 17px}.listbox h3{font-size:12.5px;margin-bottom:8px}
-.listbox ul{list-style:none}.listbox li{font-size:11px;padding:5px 0;border-bottom:1px dashed #202a3e;color:#aab5cb}.listbox li:last-child{border:none}
-.listbox a{color:#cfe0ff;text-decoration:none}.listbox a:hover{color:var(--cyan);text-decoration:underline}.listbox li span{color:var(--sub);font-size:10px}
-.src{font-size:10.5px;color:#7c8aa4;margin-top:15px}
-/* 双模式：访客模式隐藏仅供本人查看的说明 */
-body.share-mode .owner-only{display:none !important}
-body:not(.share-mode) .share-only{display:none !important}
-body.share-mode .hero .stamp{display:none !important}
-.author{display:none;font-size:12px;color:var(--sub);margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.06)}
-body.share-mode .author{display:block}
-body.share-mode .hero .tag{display:none}.src a{color:#9fb4d8;text-decoration:none;margin-right:12px}.src a:hover{color:var(--cyan)}
-/* ===== 页脚上方收尾人像 ===== */
-.tail-deco{
-  position:relative;height:210px;margin:26px 0 6px;
-  pointer-events:none;overflow:hidden;
-}
-.tail-deco .t1{
-  position:absolute;left:0;bottom:0;width:min(340px,34%);height:100%;
-  background:url("assets/deco/jason.webp") left bottom/contain no-repeat;
-  opacity:.34;filter:brightness(.8) saturate(.9);
-}
-.tail-deco .t2{
-  position:absolute;right:0;bottom:0;width:min(330px,33%);height:100%;
-  background:url("assets/deco/lucia.webp") right bottom/contain no-repeat;
-  opacity:.34;filter:brightness(.8) saturate(.9);
-}
-.tail-deco::after{
-  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:62%;height:1px;background:linear-gradient(90deg,transparent,rgba(0,212,255,.22),transparent);
-}
-footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
-/* ===== 双栏布局 + 右侧社区声音 ===== */
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:16px;align-items:start}
-.main{min-width:0}
-.sidebar{position:sticky;top:14px;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 30px);overflow-y:auto;scrollbar-width:thin;padding-right:2px}
-.sidebar::-webkit-scrollbar{width:5px}.sidebar::-webkit-scrollbar-thumb{background:#2a3549;border-radius:3px}
-.sb-title{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;position:sticky;top:0;background:var(--bg);padding:5px 0;z-index:2}
-.sb-title small{font-size:9.5px;color:var(--sub);font-weight:400;margin-left:auto}
-.voice{background:var(--glass);border:1px solid var(--line);border-radius:11px;padding:11px 13px}
-.voice:hover{border-color:var(--line-hi)}
-.vh{display:flex;align-items:center;gap:6px;margin-bottom:7px;flex-wrap:wrap}
-.vt{font-size:9px;padding:1px 7px;border-radius:8px;font-weight:700;letter-spacing:.3px}
-.vt-pin{background:rgba(255,184,0,.15);color:var(--amber);border:1px solid rgba(255,184,0,.32)}
-.vt-test{background:rgba(0,212,255,.13);color:var(--cyan);border:1px solid rgba(0,212,255,.3)}
-.vt-mod{background:rgba(46,213,115,.13);color:var(--green);border:1px solid rgba(46,213,115,.3)}
-.vt-auth{background:rgba(165,91,255,.13);color:var(--purple);border:1px solid rgba(165,91,255,.3)}
-.vname{font-size:10.5px;color:#cfd8e8;font-weight:600}
-.vtext{font-size:11.3px;color:#b3bfd4;line-height:1.55}
-.vsrc{font-size:9px;color:var(--sub);margin-top:8px;padding-top:7px;border-top:1px dashed #202a3e;line-height:1.5}
-.vsrc b{color:#9fb0cc;font-weight:600}
-.vsrc a{color:var(--cyan);text-decoration:none}
-.vsrc a:hover{text-decoration:underline}
-.vempty{font-size:10.5px;color:var(--sub);padding:14px;text-align:center}
-@media(max-width:980px){
-  .layout{grid-template-columns:1fr}
-  .sidebar{position:static;max-height:none;overflow:visible;margin-top:4px}
-  .sb-title{position:static}
-}
-
-@media(max-width:820px){.fb-grid,.grid,.two{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.thead{display:none}.rrow{grid-template-columns:22px 1fr 50px;grid-template-areas:"r n p" ". b b" ". f l"}.rk{grid-area:r}.rname{grid-area:n}.rpct{grid-area:p}.rbar{grid-area:b}.rfps{grid-area:f}.rlinks{grid-area:l;justify-content:flex-start}.sync{margin-left:0;width:100%}}
+html{scroll-padding-top:calc(var(--mast) + 14px);scroll-behavior:smooth;background:var(--bg)}
+body{color:var(--txt);font:14px/1.6 'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;isolation:isolate}
+body:before,body:after{content:'';position:fixed;pointer-events:none;z-index:-2;inset:-10px}
+body:before{background:url('assets/bg-vicecity.jpg') center 30%/cover;filter:blur(5px) brightness(.78)}
+body:after{background:linear-gradient(180deg,#110f23a6,#0e1020e6 70%),linear-gradient(105deg,#481c4866,#0d31464d);z-index:-1}
+a{color:var(--cyan);text-decoration:none}button,summary{font:inherit;color:inherit;cursor:pointer}button{background:none;border:0}a,button,summary,.card,.voice,.rrow{transition:background-color .18s,border-color .18s,color .18s,box-shadow .18s}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}a:hover{color:white}::selection{background:#974963;color:white}
+body.share-mode .owner-only,body:not(.share-mode) .share-only,[hidden]{display:none!important}
+.wrap{width:min(1320px,94%);margin-inline:auto}.mast{position:sticky;top:0;z-index:20;background:#10111fee;backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}.mast-inner,.tools,nav,.brand{display:flex;align-items:center}.mast-inner{height:calc(var(--mast) - 1px);gap:34px}.brand img{object-fit:contain;width:63px;height:44px}.tools{margin-left:auto;gap:8px}.tools button,.proj-more button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:1px solid #ffffff26;background:#ffffff08;border-radius:10px;min-height:36px;font-size:13px;font-weight:600}.tools #btnRefresh{background:var(--amber);color:#241722;border-color:transparent}.tools #btnRefresh:hover{background:#ffcfaa}nav{height:100%;gap:clamp(15px,2.4vw,34px)}nav a{position:relative;color:var(--sub);font-weight:600;display:flex;align-items:center;height:100%;white-space:nowrap}nav a[aria-current]{color:#fff}nav a[aria-current]:after{content:'';position:absolute;inset:auto 0 -1px;height:3px;background:linear-gradient(90deg,var(--amber),var(--pink));border-radius:3px}
+main{padding:22px 0 40px}.feature,.overview:not(:empty),.block,.src-decl,.admin-body{border:1px solid var(--line);border-radius:var(--edge);background:var(--paper);box-shadow:0 8px 28px #05051726;min-width:0}.feature{overflow:hidden;background:#19172a}.hero{position:relative;display:flex;align-items:center;min-height:184px;isolation:isolate;background:radial-gradient(ellipse 74% 160% at 0% 100%,#582745 0%,#271f3a 50%,#171a31 100%)}.hero-deco{position:absolute;right:0;top:0;width:55%;height:100%;object-fit:cover;object-position:62% 34%;z-index:-2}.hero:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 34%,#231f3800 39%,#211e36 45%,#211e36c4 50%,#211e363b 64%,transparent 73%);pointer-events:none}.hero-copy{padding:24px 32px;max-width:63%}.eyebrow,.shortcuts,.stamp{display:flex;gap:10px;align-items:center;font-weight:600;color:#ffe0ce;font-size:13px;letter-spacing:1px}h1{font-size:clamp(28px,3.3vw,46px);font-weight:850;letter-spacing:-1.4px;margin:10px 0;line-height:1.22;text-shadow:0 3px 20px #08081d4d}h1 span{color:#ffb08c;margin-right:.24em}.phone{display:none}.stamp{color:#ddd7ea;font-size:12px;letter-spacing:.2px;font-weight:400}.stamp b{font-weight:500}.shortcuts{gap:20px;letter-spacing:0}.shortcuts a{color:#ffe1cb;border-bottom:1px solid #ffbc9066}.shortcuts a:hover{color:white}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #ffffff20;background:linear-gradient(115deg,#27213a,#191d31 85%)}.kpi{position:relative;padding:15px 10%;display:grid;align-content:start;gap:1px}.kpi+.kpi:before{content:'';position:absolute;left:0;top:21px;bottom:21px;border-left:1px solid var(--line)}.kpi .l{order:-1;font-size:13px;color:#d3d1e4;font-weight:500}.v{font-size:clamp(26px,2.6vw,34px);font-weight:750;line-height:1.3;letter-spacing:-.5px}.cyan{color:var(--cyan)}.green{color:var(--green)}.purple{color:var(--purple)}.amber{color:var(--amber)}.kpi-src{font-size:12px;color:var(--sub)}.kpi-live:before,.live-dot{content:'';display:inline-block;background:var(--green);width:6px;height:6px;margin-right:7px;border-radius:50%;vertical-align:2px}.live-dot:not(.ok){background:var(--amber)}.live-dot.err{background:var(--red)}
+.admin-line{display:flex;justify-content:space-between;font-size:13px;color:#d1cce1;position:relative;padding:12px 3px}.admin-line details{flex:1}.admin-line summary{width:fit-content}.admin-line summary:hover,.admin-line details[open] summary{color:var(--amber)}.sync{position:absolute;right:4px;top:12px;font-size:12px}.admin-body{padding:18px 22px;margin:10px -3px 4px;line-height:1.9}.admin-body ul{list-style:none}.admin-body .sec{font-weight:700;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.admin-body .src a{display:inline-block;margin-right:15px}.visits{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}.vs-badge{vertical-align:middle;height:19px}.vs-item b{color:var(--cyan)}.vs-note{margin-left:auto}.share-mode .feature{margin-bottom:var(--space)}
+.overview:not(:empty){margin-bottom:var(--space);background:linear-gradient(100deg,#1e2337eb,#191a2df2)}.ov-card{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(340px,1fr);gap:12px 30px;align-items:center;padding:18px 24px}.ov-title,.bw-row,.ov-unrel{grid-column:1}.ov-title{display:flex;align-items:baseline;gap:12px;font-size:16px;font-weight:700}.ov-sub,.ov-unrel,.bw-pred,.bw-tl{font-size:12px;font-weight:400;color:var(--sub)}.ov-unrel b{color:var(--amber)}.bw-row{display:grid;grid-template-columns:63px minmax(40px,1fr) 47px;gap:8px;align-items:center}.bw-tag{font-weight:700;font-size:12px}.nv{color:#b0e776}.amd{color:#ff8a99}.bw-barwrap{display:flex;align-items:center;gap:12px;min-width:0}.bw-bar,.star-bar,.bar,.rec-bar{height:7px;background:#ffffff13;border-radius:5px;position:relative;flex:1}.bw-bar i,.bar i,.star-bar i,.rec-bar i{display:block;height:100%;border-radius:inherit;max-width:100%}.bw-bar i{background:currentColor}.bw-tick{position:absolute;width:1px;height:11px;top:-2px;background:#fff9}.bw-avs{display:flex;align-items:center;padding-left:6px}.bw-av,.r-av{height:24px;width:24px;object-fit:cover;background:#30344d;border-radius:50%;border:2px solid #202338;font-size:0}.bw-av{margin-left:-6px}.bw-av:hover{z-index:1;border-color:#fff}.r-av{vertical-align:middle;margin-right:6px}.bw-pct{text-align:right;font-weight:750;font-size:17px}.bw-timers{grid-area:1/2/5/3;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}.bw-timer{padding:14px 8px;background:#0c10205c;border-radius:12px;display:grid;justify-items:center;gap:5px;border:1px solid var(--line)}.bw-timer b{font-size:clamp(16px,1.65vw,23px);line-height:1.3;color:var(--cyan);white-space:nowrap}.bw-timer i{font-size:12px;font-weight:500;font-style:normal;margin:0 3px}.bw-timer .hot{color:var(--amber)}.bw-pred{grid-column:2;text-align:center}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,27vw,370px);gap:var(--space);align-items:start}.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space);min-width:0}.block,.src-decl{padding:20px;position:relative}.block:after{content:'';position:absolute;right:12px;top:11px;width:23px;height:14px;pointer-events:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 23 14'%3E%3Cpath d='M1 1H22V13M11 4H19V8' fill='none' stroke='%23ffac92' opacity='.65'/%3E%3C/svg%3E")}
+h2,.sd-head{font-size:18px;letter-spacing:.2px;line-height:1.4;font-weight:720;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;margin:0 10px 16px 0}h2:before,.sd-head:before{content:'';height:17px;width:4px;transform:skewX(-13deg);border-radius:1px;background:linear-gradient(var(--amber),var(--pink))}h2 small,.sd-head small{font-size:12px;font-weight:400;color:var(--sub)}.race{padding-bottom:0}.tabs,.rec-tabs,.bw-filters{display:flex;gap:4px;flex-wrap:wrap;background:#0e1021b8;padding:4px;border-radius:12px;margin-bottom:14px}.tab,.rec-tab,.bw-f{min-height:38px;padding:6px 8px;border-radius:9px;color:#c4c5d6;font-weight:600;font-size:13px;flex:auto}.cnt{display:inline-block;font-size:11px;margin-left:6px;font-weight:600;opacity:.82}.tab.on,.rec-tab.on,.bw-f.on{color:#fff;background:#39324e;box-shadow:inset 0 0 0 1px #ffb6a058}.tab.on .cnt{color:var(--amber)}.tab:not(.on):hover,.rec-tab:not(.on):hover,.bw-f:not(.on):hover,.btn:hover{background-color:#ffffff12;color:#fff}.bw-filters{max-width:440px;margin:10px 0;background:#ffffff06}.bw-f{font-size:12px;min-height:32px}.gh-head,.bw-src,.bfoot,.rec-foot,.rec-desc,.rec-cov,.nd,.vsrc,.cmeta,.rmeta{font-size:12px;color:var(--sub);font-weight:400;line-height:1.7}.gh-head,.bw-src{margin-bottom:10px}
+.thead,.rrow{display:grid;grid-template-columns:30px minmax(0,1fr) 68px minmax(54px,.29fr) 64px 82px;align-items:center;gap:10px}.thead{padding:7px 4px;color:#c6c5d9;font-size:12px}.thead span:nth-child(3),.thead span:nth-child(5){text-align:right}.thead span:first-child{text-align:center}.rrow{border-top:1px solid var(--line);padding:15px 4px}.rrow.top{background:linear-gradient(90deg,#ffb98609,transparent 58%)}.rrow:hover,.voice:hover,.news-item:hover{background-color:#ffffff06}.rk{color:#a8acc5;text-align:center;font-size:15px;font-weight:700}.top .rk{color:var(--amber)}.rname{font-size:15px;font-weight:700;min-width:0}.rmeta{margin-top:4px}.rname a:hover{text-decoration:underline}.rpct,.rfps{font-size:16px;font-weight:730;text-align:right}.rpct{color:var(--amber)}.rfps{color:var(--cyan)}.rfps small{font-size:11px;color:var(--sub);font-weight:500;display:block}.star-bar i{background:var(--amber)}.rlinks{display:grid;justify-items:stretch;gap:5px}.mini,.ver,.lnk,.nsrc a,.vsrc a{color:#b9eee9;display:inline-flex;justify-content:center;align-items:center;border-radius:7px;min-height:29px;padding:4px 8px;font-size:12px;line-height:1.4;font-weight:550;background:#67ddd610;border:1px solid #67ddd629;text-align:center;max-width:100%}.mini:hover,.ver:hover,.lnk:hover,.nsrc a:hover,.vsrc a:hover{color:white;background-color:#48caca26;border-color:#74ece987}.vers,.clinks,.nsrc{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.ver{color:#d7d7eb;background:#ffffff04;border-color:#ffffff1c;gap:6px;flex-wrap:wrap}.ver.latest{color:#ffca99;background:#fcad6b10;border-color:#ffba763d}.ver i{font-style:normal;color:#afb1c8;font-size:11px}.ver.none{border:0;background:none;font-weight:400;color:var(--sub);padding:0;min-height:0}.st,.ver-tag,.bad,.vt,.lang,.new-badge,.rec-chip{font-size:11px;padding:2px 6px;line-height:1.5;display:inline-block;font-weight:600;color:#c5cadc;border-radius:5px;background:#ffffff0c;vertical-align:1px;margin:2px 2px 2px 4px}.st-test,.ok,.vt-mod,.bad{color:var(--green);background:#82eaaa13}.est,.vt-pin{color:var(--amber);background:#ffbe8317}.vt-auth,.watch{color:#cebbff;background:#c2adff14}.vt-test{color:var(--cyan);background:#65e4df16}.priv,.nuke,.lnk.dm{color:#ffa7b8;background:#ff819e12}.new-badge{background:linear-gradient(100deg,#ff9975,#ff81a5);color:#281425;text-transform:uppercase;font-weight:800;letter-spacing:.4px;padding:1px 6px}.newtip{font-size:12px;color:var(--amber)}.upd{display:inline-block;color:#b9c6eb}.bfoot{padding:14px 0 18px;border-top:1px solid var(--line)}
+.rec-tabs{margin-bottom:12px}.rec-tab{flex:1}.rec-cfg{font-weight:700;line-height:1.55;font-size:14px;color:#fff0e1}.rec-desc{margin:4px 0 12px}.rec-item{border-top:1px solid var(--line);padding:13px 0}.rec-top,.vh{display:flex;align-items:center;gap:7px}.rec-name,.vname{font-weight:700}.rec-fps{font-size:17px;color:var(--cyan);font-weight:700;margin-left:auto;white-space:nowrap}.rec-fps i{font-size:11px;font-weight:500;font-style:normal;margin-left:3px}.rec-bar{margin:7px 0;height:5px}.rec-meta,.rec-foot,.vtime{color:#b1b4cc;font-size:12px}.rec-cov{border-top:1px dashed #ffffff20;padding:10px 0}.rec-chip{margin-left:0;font-weight:400}.rec-foot{font-size:11.5px}.vh{flex-wrap:wrap}.vt{margin-left:0}.vtime{margin-left:auto;white-space:nowrap}.vtext,.csum,.ndek{margin-top:7px;color:#d4d6e6;line-height:1.8;font-size:14px}.vsrc b{font-weight:400;margin-right:6px}.vsrc{margin-top:8px}.voice{padding:14px 0;border-top:1px solid var(--line)}.voice:first-child{padding-top:0;border:0}.voice:last-child{padding-bottom:0}.fb-grid,.grid,.two,.news,.sd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.card,.fb,.sd-item{display:flex;flex-direction:column;gap:5px;padding:15px;background:#ffffff04;border:1px solid var(--line);border-radius:12px;min-width:0}.card:hover,.fb:hover,.sd-item:hover{background:#ffffff09;border-color:#6cddd65e}.fb span,.sd-desc,.sd-host{font-size:12px;color:var(--sub)}.cname,.nt{font-size:15px;font-weight:700}.csum{margin:0 0 8px}.clinks{margin-top:auto}.proj-more{grid-column:1/-1;text-align:center}.rest{font-size:12px;color:var(--sub)}.two,.news-panel{gap:var(--space);margin-top:var(--space)}.listbox li{list-style:none;padding:12px 0;border-top:1px solid var(--line);font-size:13px;color:#c2c3da;line-height:1.75}.listbox li a{font-size:14px;font-weight:600}.listbox li:last-child{padding-bottom:0}#headlines a{color:var(--txt)}#headlines a:hover{color:var(--amber)}.news{gap:0 28px}.news-item{border-top:1px solid var(--line);padding:15px 0}.cat{margin-left:8px;color:var(--amber)}.nt{margin:5px 0}.nsrc{margin-top:10px}.tail-deco{display:flex;height:160px;justify-content:space-between;position:relative;margin:14px auto 0}.tail-deco:before{content:'';position:absolute;inset:50% 25% auto;border-top:1px solid #ffffff2b}.t1,.t2{width:40%;opacity:.78}.t1{background:url('assets/deco/jason.webp') left bottom/contain no-repeat}.t2{background:url('assets/deco/lucia.webp') right bottom/contain no-repeat}.sd-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.sd-name{font-weight:700}.sd-note,.sd-foot,footer{color:var(--sub);font-size:12px;line-height:1.85;margin-top:15px}.sd-note b{color:#d8daec}.sd-foot,footer{text-align:center}.back{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));right:14px;background:#29273df2;border:1px solid #ffffff30;border-radius:50%;color:var(--txt);padding:11px;line-height:0;z-index:10;box-shadow:0 4px 20px #06081355}
+@media(max-width:1199px){:root{--space:14px}.wrap{width:96%}.block{padding:16px}.race{padding-bottom:0}.thead,.rrow{grid-template-columns:24px minmax(0,1fr) 62px 54px 54px 76px;gap:6px}.mast-inner{gap:22px}.fb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{display:grid;grid-template-columns:1fr 1fr}.hero-copy{padding-left:24px}.kpi{padding:14px 8%}.rmeta{font-size:12px}.bw-avs{gap:0}.bw-av{width:20px;height:20px}.ov-card{gap:10px 16px;padding:16px}}
+@media(max-width:959px){.layout{grid-template-columns:1fr}.stack{display:contents}.race{order:1}.gear{order:2}.talk{order:3}.entry{order:4}.library{order:5}.rec-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}#voices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.voice{padding:10px 0}.voice:first-child{padding-top:10px}.tabs{display:flex}.tools button{padding-inline:10px}.mast-inner{gap:14px}.mast nav{gap:14px}.mast nav a{font-size:13px}.ov-card{grid-template-columns:1fr}.bw-timers{grid-area:auto;grid-column:1;grid-template-columns:1fr 1fr}.bw-pred{grid-column:2}.bw-timer{padding:8px}.bw-av{height:24px;width:24px}.sd-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:780px){:root{--mast:99px;--edge:15px}.mast-inner{flex-wrap:wrap;gap:0;align-content:center}.mast nav{width:100%;order:3;justify-content:space-between;gap:8px;height:40px;overflow-x:auto;scrollbar-width:none}.mast nav a{font-size:13px}.mast nav a[aria-current]:after{bottom:0}.brand img{width:56px;height:42px}.mast .brand,.tools{height:55px}.tools button{min-height:38px}.hero-copy{padding:20px;max-width:58%}h1{font-size:clamp(23px,4.8vw,33px);letter-spacing:-.5px}.hero{min-height:158px}.phone{display:block}.stamp,.shortcuts{display:block;line-height:1.6}.stamp b,.shortcuts a{display:inline-block;margin-right:8px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:nth-child(3):before{display:none}.kpi:nth-child(n+3){border-top:1px solid var(--line)}.kpi{padding:12px 16px}.kpi .l{font-size:12px}.kpi-src{font-size:11px}.kpi .v{font-size:25px}.wrap{width:calc(100% - 24px)}main{padding-top:12px}.hero-deco{width:59%;object-position:63% center}.hero:after{background:linear-gradient(90deg,transparent 22%,#2e213e 41%,#211e3666 57%,transparent 72%)}.tabs{display:grid;grid-template-columns:1fr 1fr}.tab,.rec-tab,.bw-f{min-height:42px}.thead{display:none}.rrow{grid-template-columns:23px minmax(0,1fr) max-content;grid-template-areas:'r n p' 'r n f' '. b b' '. l l';gap:5px 8px;padding:14px 0}.rk{grid-area:r;align-self:start;margin-top:1px}.rname{grid-area:n}.rpct{grid-area:p;align-self:start}.rbar{grid-area:b;margin:6px 0}.rfps{grid-area:f;align-self:start}.rlinks{display:flex;gap:8px;grid-area:l;flex-wrap:wrap}.mini,.ver,.lnk,.nsrc a,.vsrc a{min-height:36px}.mini{flex:1}.ver{padding:4px 7px}.ver.none{min-height:0}.rmeta{line-height:1.8}.rfps small{display:inline;margin-left:3px}.ver i{font-size:11px}.rrow:first-child{border:0}.grid,.news,.two{grid-template-columns:1fr}.rec-list{display:block}.sd-grid{gap:7px}.sd-item{padding:10px}.tools .btn{font-size:12px}.ov-title{flex-wrap:wrap;gap:4px 10px}.ov-sub{font-size:11px}.ov-unrel,.rec-meta{font-size:12px}.bw-avs{margin-top:6px;flex-wrap:wrap}.bw-barwrap{display:block}.bw-av{width:19px;height:19px;margin-left:-3px}.bw-row{grid-template-columns:52px minmax(0,1fr) 43px;align-items:start}.bw-bar{margin-top:6px}.bw-pct{font-size:15px}.bw-timer b{font-size:clamp(14px,4vw,18px)}.bw-timer{padding-inline:2px}.bw-timers{gap:6px}.tail-deco{height:110px}.fb{padding:12px}.proj-more button{min-height:44px}.admin-line{font-size:12px}.sync{font-size:11px}.admin-body{padding:14px}.back{right:8px}.ov-card{gap:7px;padding:14px}.bw-tl,.bw-pred{font-size:11px}}
+@media(max-width:560px){#voices{display:block}.voice:first-child{padding-top:0}.voice{padding:16px 0}.mast nav a{font-size:12px}.block{padding:14px}.race{padding-bottom:0}.hero-copy{padding:15px 14px;max-width:61%}.hero{min-height:164px}.eyebrow{font-size:11px;letter-spacing:0;gap:5px}.eyebrow svg{width:26px}.shortcuts{font-size:11px}.stamp{font-size:11px}.kpi{padding:11px 13px}.kpi .l{min-height:20px}.kpi-src{font-size:11px}.tab{padding:4px;font-size:12px}.sd-grid{grid-template-columns:1fr 1fr}.sd-desc,.sd-host{font-size:11px}h2{font-size:16px;margin-bottom:12px}h2 small{font-size:11px}.rrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'n p' 'n f' 'b b' 'l l';position:relative}.rk{position:absolute;grid-area:auto;left:0;top:14px;width:21px;border-radius:5px;font-size:12px;background:#ffffff0e}.rname{text-indent:28px}.rname>*{text-indent:0}.rmeta,.vers,.newtip{margin-left:0}.rname{font-size:14px}.rpct,.rfps{font-size:15px}.st,.bad,.ver-tag,.lang{margin-left:2px}.ver{min-height:36px}.vtext,.csum,.ndek{font-size:13.5px}.sd-note{font-size:12px}.src-decl{padding:14px}.tools{gap:6px}}
+@media(max-width:374px){.hero-copy{max-width:65%}.kpi{padding:9px}.kpi .l{font-size:11px}.tabs{gap:3px}.tab{font-size:11px}.cnt{margin-left:3px}.mast nav{gap:12px}.admin-line{flex-wrap:wrap;gap:4px}.sync{position:static}.sd-grid{grid-template-columns:1fr}.bw-timer b{font-size:13px}.bw-timers{grid-template-columns:1fr}.bw-pred{grid-column:1}.rec-meta{font-size:11px}.fb-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
 </head>
-<body><div class="wrap">
-
+<body id="top">
+<header class="mast"><div class="wrap mast-inner">
+<a class="brand" href="#top" aria-label="GTA VI 返回顶部"><img src="assets/logo.png" alt="Grand Theft Auto VI" width="72" height="48"></a>
+<nav aria-label="板块导航"><a href="#top" aria-current="location">总览</a><a href="#race">排行榜</a><a href="#gear">配置推荐</a><a href="#talk">社区声音</a><a href="#library">项目仓库</a><a href="#press">资讯</a></nav>
+<div class="tools"><button id="btnTrans" class="btn primary on">查看原文</button><button class="btn" id="btnRefresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 15-3l2 4M20 15a8.5 8.5 0 0 1-15 3l-2-4"/></svg>立即更新</button></div>
+</div></header>
+<main class="wrap">
+<section class="feature" aria-labelledby="main-title">
 <div class="hero">
-  <img class="hero-deco" src="assets/deco/pair-club.webp" alt="" aria-hidden="true" loading="eager" decoding="async">
-  <div class="hero-deco-shade" aria-hidden="true"></div>
-  <img class="hero-logo" src="assets/logo.png" alt="Grand Theft Auto VI" loading="eager" decoding="async">
-  <span class="tag">可分享 · 15 分钟自动更新 · 汉化按钮</span>
-  <h1>GTA6 <span>PC 移植</span>中文实时看板</h1>
-  <p class="owner-only">数据来自 PortWatch 社区实测（每 3 小时刷新）。本页已内嵌完整数据快照，分享出去打开即看中文；联网时每 15 分钟自动检测更新。</p>
-  <div class="stamp owner-only">数据时间 <b id="stamp">—</b> · <span id="stamp2">—</span></div>
-  <div class="author">整理分享 · <b style="color:var(--amber);font-weight:600">大白兔</b></div>
-</div>
-
-<div class="toolbar">
-  <button class="btn primary on" id="btnTrans">🌐 中文（点此看原文）</button>
-  <button class="btn" id="btnRefresh">🔄 立即更新</button>
-  <span class="sync owner-only"><span class="live-dot" id="dot"></span><span id="syncTxt">等待更新…</span></span>
-</div>
-
-<div class="visits owner-only" id="visitsBox">
+<img class="hero-deco" src="assets/deco/pair-club.webp" alt="" fetchpriority="high">
+<div class="hero-copy">
+<div class="eyebrow"><svg width="41" height="12" viewBox="0 0 41 12" aria-hidden="true"><path d="M0 12L7 0H23L16 12Z" fill="#ffad72"/><path d="M19 12L26 0H33L26 12Z" fill="#ff7998"/><path d="M29 12L36 0H41L34 12Z" fill="#bc91ff"/></svg><span class="owner-only">创作者版</span><span class="share-only">大白兔 · 整理分享</span></div>
+<h1 id="main-title">GTA6 <span>PC 移植</span><br class="phone">中文实时看板</h1>
+<div class="stamp owner-only">数据时间 <b id="stamp">—</b></div>
+<div class="share-only shortcuts"><a href="#race">查看排行榜 ↓</a><a href="#gear">按配置选启动器 ↓</a></div>
+</div></div>
+<div class="kpis" id="kpis"></div>
+</section>
+<div class="admin-line owner-only"><details id="admin"><summary>访问统计与使用说明</summary>
+<div class="admin-body"><div class="visits owner-only" id="visitsBox">
   <span class="vs-item">👁 页面访问
     <img class="vs-badge" src="https://hits.sh/gu1921859237-commits.github.io/gta6-port-cn.svg?label=views&color=00d4ff" alt="页面访问量" loading="lazy">
   </span>
@@ -883,40 +567,8 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
   <span class="vs-note" id="vsNote">数据加载中…</span>
 </div>
 
-<div class="notice owner-only"><b>✅ 全中文内置：</b>无需网页嵌入，打开即见，不会白屏。<b>已默认中文显示</b>；点右上按钮可切换查看英文原文。</div>
-
-<div class="layout">
-<div class="main">
-
-<div class="kpis" id="kpis"></div>
-
-<div class="sec">实时排行榜 <small class="owner-only">社区实测分 · 每 15 分钟自动更新</small><small class="share-only">数据每 15 分钟更新</small></div>
-<div class="tabs" id="boardTabs"></div>
-<div class="board" id="board"></div>
-
-<div class="sec">社区反馈与入口 <small>全部可点击</small></div>
-<div class="fb-grid" id="fb"></div>
-
-<div class="sec">项目仓库与实测证据 <small id="projCnt">—</small></div>
-<div class="grid" id="projects"></div>
-
-<div class="two">
-  <div class="listbox"><h3>🔌 MOD 生态（标注实测可用构建）</h3><ul id="mods"></ul></div>
-  <div class="listbox"><h3>📰 社区头条（自动聚合）</h3><ul id="headlines"></ul></div>
-</div>
-
-<div class="sec">最新新闻 <small class="owner-only">已自动翻译 · 附原始报道链接</small><small class="share-only">附原文链接</small></div>
-<div class="news" id="news"></div>
-
-</div><!-- /main -->
-
-<aside class="sidebar">
-  <div class="sb-title">📣 社区声音 <small>测试者 / 作者 / 热点</small></div>
-  <div id="voices"></div>
-</aside>
-
-</div><!-- /layout -->
-
+<p class="owner-only">数据来自 PortWatch 社区实测（每 3 小时刷新）。本页已内嵌完整数据快照，分享出去打开即看中文；联网时每 15 分钟自动检测更新。</p>
+<p id="stamp2">—</p><div class="notice owner-only"><b>全中文内置</b> · 无需网页嵌入，打开即见，不会白屏。已默认中文显示，点右上按钮可切换查看英文原文。</div>
 <div class="owner-only">
 <div class="sec">说明 <small>分享与更新</small></div>
 <div class="listbox"><ul>
@@ -932,11 +584,122 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
   <a href="https://portwatch-vi.xyz/" target="_blank">PortWatch 官网</a>
 </div>
 </div>
+</div></details><span class="sync"><span class="live-dot" id="dot"></span><span id="syncTxt">等待更新…</span></span></div>
+<section aria-label="可玩度与倒计时" class="overview" id="overview"></section>
+<div class="layout"><div class="stack feed">
+<section id="race" class="race block">
+<h2>实时排行榜 <small class="owner-only">社区实测分 · 每 15 分钟自动更新</small><small class="share-only">数据每 15 分钟更新</small></h2>
+<div class="tabs" id="boardTabs" role="group" aria-label="切换榜单"></div>
+<div class="board" id="board"></div>
+</section>
+<section id="entry" class="entry block"><h2>社区反馈与入口 <small>全部可点击</small></h2><div class="fb-grid" id="fb"></div></section>
+<section id="library" class="library block"><h2>项目仓库与实测证据 <small id="projCnt">—</small></h2><div class="grid" id="projects"></div></section>
+</div><div class="stack rail"><aside id="gear" class="gear block"><h2>配置推荐 <small>按你的硬件选启动器</small></h2><div id="configRec"></div></aside>
+<aside id="talk" class="talk block"><h2>社区声音 <small>测试者 / 作者 / 热点</small></h2><div id="voices"></div></aside>
+</div></div>
+<section id="press" class="press"><div class="two"><section class="listbox block"><h2>MOD 生态 <small>标注实测可用构建</small></h2><ul id="mods"></ul></section><section class="listbox block"><h2>社区头条 <small>自动聚合</small></h2><ul id="headlines"></ul></section></div>
+<section class="block news-panel"><h2>最新新闻 <small class="owner-only">已自动翻译 · 附原始报道链接</small><small class="share-only">附原文链接</small></h2><div class="news" id="news"></div></section></section>
 <div class="tail-deco" aria-hidden="true"><div class="t1"></div><div class="t2"></div></div>
+
+<!-- ===== 数据来源声明 ===== -->
+<section class="src-decl">
+  <div class="sd-head">📚 数据来源与声明</div>
+
+  <div class="sd-grid">
+    <a class="sd-item" href="https://portwatch-vi.xyz/" target="_blank" rel="noopener">
+      <span class="sd-name">PortWatch VI</span>
+      <span class="sd-desc">社区实测分数 · Lab 原始样本 · 版本追踪</span>
+      <span class="sd-host">portwatch-vi.xyz</span>
+    </a>
+    <a class="sd-item" href="https://git.gtahub.st/explore/repos" target="_blank" rel="noopener">
+      <span class="sd-name">GTA HUB</span>
+      <span class="sd-desc">代码仓库榜 · Star 热度 · 版本记录</span>
+      <span class="sd-host">git.gtahub.st</span>
+    </a>
+    <a class="sd-item" href="https://buildwatch.online/" target="_blank" rel="noopener">
+      <span class="sd-name">BuildWatch</span>
+      <span class="sd-desc">可玩度评分 · 预测倒计时 · 双平台进度</span>
+      <span class="sd-host">buildwatch.online</span>
+    </a>
+    <a class="sd-item" href="https://www.rockstargames.com/VI/media" target="_blank" rel="noopener">
+      <span class="sd-name">Rockstar Games</span>
+      <span class="sd-desc">官方 Logo 与壁纸素材（版权归原权利人）</span>
+      <span class="sd-host">rockstargames.com</span>
+    </a>
+  </div>
+
+  <div class="sd-note">
+    <p><b>本站性质</b>：非官方信息聚合站，收集整理公开可访问的第三方数据，供中文玩家参考。</p>
+    <p><b>版权归属</b>：Grand Theft Auto、GTA VI 及相关标识为 Rockstar Games / Take-Two Interactive 的商标或注册商标。本站与二者无隶属、赞助或背书关系。</p>
+    <p><b>不提供下载</b>：本站不托管、不镜像、不提供任何游戏文件、可执行程序或下载链接，仅展示公开信息与指向原始出处的链接。</p>
+    <p><b>数据准确性</b>：所有分数与统计均来自上述第三方站点的公开数据，本站不做独立验证，可能存在延迟或误差，请以原始来源为准。</p>
+    <p><b>素材来源</b>：页面使用的 Logo 与背景图取自 Rockstar 官方媒体页公开素材，仅用于非商业性信息展示。</p>
+  </div>
+
+  <div class="sd-foot">
+    内容勿用于非法用途 · 如有侵权请联系删除 · 数据更新于 <span id="srcUpdated">—</span>
+  </div>
+</section>
+
 <footer class="owner-only">信息聚合可视化 · 非官方数据 · 内容勿用于非法用途</footer>
 <footer class="share-only" style="display:none">大白兔 整理分享</footer>
-</div>
 
+<a href="#top" class="back" aria-label="返回顶部" title="返回顶部" hidden><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M5 13l7-7 7 7M12 6v15M4 3h16"/></svg></a>
+</main>
+
+<!-- 访问量观察：仅创作者版显示（访客版自动跳过） -->
+<script>
+(function(){
+  try{
+    if(document.body.classList.contains('share-mode')) return;   /* 访客版不显示 */
+    var note=document.getElementById('vsNote');
+    var T=(typeof TRAFFIC==='object'&&TRAFFIC)?TRAFFIC:null;
+    function setNum(id,v){
+      var el=document.getElementById(id);
+      if(!el) return;
+      if(v==null || v===''){ el.textContent='—'; return; }
+      el.textContent=Number(v).toLocaleString();
+    }
+    if(!T){ if(note){note.textContent='暂无统计';note.className='vs-note';} return; }
+    setNum('vsStars',T.stars);
+    setNum('vsForks',T.forks);
+    setNum('vsWatch',T.watchers);
+    setNum('vsRepoViews',T.views);
+    var parts=[];
+    if(T.repoUpdated) parts.push('仓库更新 '+T.repoUpdated);
+    if(T.views!=null) parts.push('近 '+T.days+' 天流量');
+    else parts.push('仓库流量需 PAT 权限');
+    if(note){
+      note.textContent=parts.join(' · ');
+      note.className='vs-note'+(T.views!=null?' ok':'');
+    }
+  }catch(e){}
+})();
+</script>
+
+<script>
+// 导航只改变阅读位置，数据和交互沿用原版。
+(function(){
+ const links=[...document.querySelectorAll('nav a')],back=document.querySelector('.back');
+ const nav=document.querySelector('nav');
+ let pending=false;
+ function mark(){
+   pending=false; back.hidden=window.scrollY<600;
+   const y=document.querySelector('.mast').offsetHeight+60;
+   const narrow=matchMedia('(max-width: 959px)').matches;
+   const options=links.filter(a=>narrow||!['#gear','#talk'].includes(a.hash));
+   const pos=a=>document.querySelector(a.hash).getBoundingClientRect().top;
+   let current=options.filter(a=>pos(a)<=y).sort((a,b)=>pos(b)-pos(a))[0]||links[0];
+   const selected=links.find(a=>a.hash===location.hash);
+   if(selected&&Math.abs(pos(selected)-y)<75)current=selected;
+   links.forEach(a=>{if(a===current)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')});
+ }
+ function schedule(){if(!pending){pending=true;requestAnimationFrame(mark)}}
+ addEventListener('scroll',schedule,{passive:true}); addEventListener('resize',schedule);mark();
+ nav.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;links.forEach(l=>l.removeAttribute('aria-current'));a.setAttribute('aria-current','location')});
+ document.addEventListener('click',e=>{if(e.target.closest('#projToggleBtn')&&!projExpanded){document.getElementById('library').scrollIntoView({block:'start'})}});
+})();
+</script>
 <script>
 /* ===== 内嵌数据快照（分享出去打开即看） ===== */
 var SNAPSHOT = __SNAPSHOT__;
@@ -944,6 +707,7 @@ var DATA = JSON.parse(JSON.stringify(SNAPSHOT));
 var RELEASES = __RELEASES__;
 var GTAHUB = __GTAHUB__;
 var TRAFFIC = __TRAFFIC__;
+var CONFIG = __CONFIG__;
 var BUILDWATCH = __BUILDWATCH__;
 DATA.releases = RELEASES;
 
@@ -999,17 +763,122 @@ function renderKpis(){
   for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)rows.push({k:k,v:b,s:s})}
   rows.sort(function(a,b){return b.s-a.s});
   var top=rows[0];
+
+  /* 各来源更新时间 */
+  var pwTime = (d.updated)||'';
+  var bw=(typeof BUILDWATCH!=='undefined'&&BUILDWATCH)?BUILDWATCH:null;
+  var hub=(typeof GTAHUB!=='undefined'&&GTAHUB)?GTAHUB:null;
+  var bwTime = bw&&bw.updated ? bw.updated : '';
+  var hubTime = hub&&hub.updated ? hub.updated : '';
+  /* 三个榜单里最新的那个时间 */
+  var allTimes=[pwTime,bwTime,hubTime].filter(function(x){return !!x}).map(function(x){return new Date(x).getTime()}).filter(function(x){return !isNaN(x)});
+  var newest = allTimes.length ? new Date(Math.max.apply(null,allTimes)).toISOString() : '';
+
+  function srcTag(name,iso){
+    if(!iso) return '';
+    return '<span class="kpi-src" title="来源：'+esc(name)+' · 更新时间 '+esc(iso)+'">'+esc(name)+' · <span data-ago="'+esc(iso)+'">'+fmtAgo(iso)+'</span></span>';
+  }
+
   var html='';
-  html+='<div class="kpi"><div class="v cyan">'+(top?fnum(top.s):'—')+'%</div><div class="l">当前最高（'+(top?esc(top.v.name||top.k):'—')+'）</div></div>';
-  html+='<div class="kpi"><div class="v green">'+(top?fnum((top.v.gta||{}).fps):'—')+'</div><div class="l">榜首帧率（1440p 升 4K）</div></div>';
-  html+='<div class="kpi"><div class="v purple">'+((d.totals||{}).testers||0).toLocaleString()+'</div><div class="l">社区测试者</div></div>';
-  html+='<div class="kpi"><div class="v amber">'+((d.totals||{}).reports||0).toLocaleString()+'</div><div class="l">累计实测报告</div></div>';
+  /* 卡1：最高分 —— 来自 PortWatch */
+  html+='<div class="kpi"><div class="v cyan">'+(top?fnum(top.s):'—')+'%</div>'+
+        '<div class="l">当前最高（'+(top?esc(top.v.name||top.k):'—')+'）</div>'+
+        srcTag('PortWatch', pwTime)+'</div>';
+  /* 卡2：榜首帧率 —— 来自 PortWatch */
+  html+='<div class="kpi"><div class="v green">'+(top?fnum((top.v.gta||{}).fps):'—')+'</div>'+
+        '<div class="l">榜首帧率（1440p 升 4K）</div>'+
+        srcTag('PortWatch', pwTime)+'</div>';
+  /* 卡3：社区测试者 —— 不标来源（按需求） */
+  html+='<div class="kpi"><div class="v purple">'+((d.totals||{}).testers||0).toLocaleString()+'</div>'+
+        '<div class="l">社区测试者</div>'+
+        '<span class="kpi-src kpi-live">实时统计</span></div>';
+  /* 卡4：累计实测报告 —— 不标来源（按需求） */
+  html+='<div class="kpi"><div class="v amber">'+((d.totals||{}).reports||0).toLocaleString()+'</div>'+
+        '<div class="l">累计实测报告</div>'+
+        '<span class="kpi-src kpi-live">实时统计</span></div>';
+
   document.getElementById('kpis').innerHTML=html;
 }
+
+/* ===== 总览卡片：NVIDIA / AMD 双进度条 + 倒计时 ===== */
+function renderOverview(){
+  var el=document.getElementById('overview');
+  if(!el) return;
+  var d=BUILDWATCH||{};
+  var ps=d.projects||[];
+  if(!ps.length){
+    el.innerHTML='';
+    return;
+  }
+  /* 只统计「已发布可下载」的项目，闭源未发布的不计入排名 */
+  function isReleased(p){
+    return !p.comingSoon && (p.status||'') !== 'Private';
+  }
+  var released = ps.filter(isReleased);
+  var unreleased = ps.filter(function(p){ return !isReleased(p); });
+
+  var nv=[], amd=[];
+  released.forEach(function(p){
+    var v=p.vendor||[];
+    if(v.indexOf('NVIDIA')>=0) nv.push(p);
+    if(v.indexOf('AMD')>=0) amd.push(p);
+  });
+  function scoreOf(p,key){
+    var vs=p.vendorScores||{};
+    if(vs[key]!=null) return Number(vs[key])||0;
+    return p.score||0;
+  }
+  var topAll = released.length ? (released[0].score||100) : 100;
+  var topNv=nv.length?Math.max.apply(null,nv.map(function(x){return scoreOf(x,'nvidia')})):0;
+  var topAmd=amd.length?Math.max.apply(null,amd.map(function(x){return scoreOf(x,'amd')})):0;
+
+  function bar(name,cls,top,list,key){
+    var pct=topAll>0?Math.round(top/topAll*100):0;
+    var ticks=list.slice(0,14).map(function(p){
+      var left=topAll>0?Math.round(scoreOf(p,key)/topAll*100):0;
+      return '<span class="bw-tick" style="left:'+left+'%" title="'+esc(p.name)+' '+scoreOf(p,key)+'%"></span>';
+    }).join('');
+    var avatars=list.slice(0,9).map(function(p){
+      if(!p.avatar) return '';
+      return '<img class="bw-av" src="'+esc(p.avatar)+'" alt="'+esc(p.name)+'" loading="lazy" title="'+esc(p.name)+' '+scoreOf(p,key)+'%">';
+    }).join('');
+    return '<div class="bw-row">'+
+      '<div class="bw-tag '+cls+'">'+name+'</div>'+
+      '<div class="bw-barwrap"><div class="bw-bar '+cls+'"><i style="width:'+pct+'%"></i>'+ticks+'</div>'+
+      (avatars?'<div class="bw-avs">'+avatars+'</div>':'')+'</div>'+
+      '<div class="bw-pct '+cls+'">'+top+'%</div>'+
+    '</div>';
+  }
+
+  var h='<div class="ov-card">';
+  h+='<div class="ov-title">🎯 总览 <span class="ov-sub">BuildWatch 可玩度 · 更新于 '+esc(fmtAgo(d.updated))+'</span></div>';
+  h+=bar('NVIDIA','nv',topNv,nv,'nvidia');
+  h+=bar('AMD','amd',topAmd,amd,'amd');
+  /* 闭源未发布项目提示 */
+  if(unreleased.length){
+    h+='<div class="ov-unrel">🔒 另有 <b>'+unreleased.length+'</b> 个闭源未发布项目（'+
+       unreleased.map(function(p){return esc(p.name)}).join('、')+
+       '），不计入排名 —— 目前无法下载</div>';
+  }
+  h+='<div class="bw-timers">'+
+    '<div class="bw-timer"><span class="bw-tl">⏱ 自 EXE 发布</span><b id="bwExeTimer">—</b></div>'+
+    '<div class="bw-timer"><span class="bw-tl">⏳ 预计可玩</span><b id="bwPredTimer" class="hot">—</b></div>'+
+    (d.predictAt?('<div class="bw-pred">目标 '+esc(String(d.predictAt).slice(0,10))+'</div>'):'')+
+  '</div>';
+  h+='</div>';
+  el.innerHTML=h;
+  bwTick();
+  if(!bwTimerStarted){
+    bwTimerStarted=true;
+    setInterval(bwTick, 1000);
+  }
+}
+
 function renderBoard(){
   renderBoardTabs();
   if(boardTab==='gtahub'){ renderHubBoard(); return; }
   if(boardTab==='buildwatch'){ renderBuildWatchBoard(); return; }
+  if(boardTab==='private'){ renderPrivateBoard(); return; }
   var d=DATA.community, builds=d.builds||{}, rows=[];
   for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)rows.push({k:k,v:b,s:s})}
   rows.sort(function(a,b){return b.s-a.s});
@@ -1078,7 +947,7 @@ function renderBoard(){
        '<div class="rk">'+(i+1)+'</div>'+
        '<div class="rname">'+esc(v.name||k)+' '+newBadge+' <span class="st '+stCls+'">'+stTxt+'</span>'+
        (newTip?'<div class="newtip">🆕 '+newTip+'</div>':'')+
-       '<div class="rmeta">显存 '+fnum(g.vramGb)+'G · 内存 '+fnum(g.ramGb,0)+'G · '+(v.testers||0)+' 名测试者</div>'+
+       '<div class="rmeta">显存 '+fnum(g.vramGb)+'G · 内存 '+fnum(g.ramGb,0)+'G · '+(v.testers||0)+' 名测试者 · '+fmtUpd(latestAt)+'</div>'+
        verHtml+'</div>'+
        '<div class="rpct">'+fnum(r.s)+'%</div>'+
        '<div class="rbar"><div class="bar"><i style="width:'+r.s+'%;background:'+scoreColor(r.s)+'"></i></div></div>'+
@@ -1102,6 +971,16 @@ function fmtAgo(iso){
   if(m<1440)return Math.round(m/60)+' 小时前';
   return Math.round(m/1440)+' 天前';
 }
+/* 上次更新徽章：优先相对时间（x 小时前），title 里给完整时间 */
+function fmtUpd(iso){
+  if(!iso) return '<span class="upd" title="无更新时间">🕒 —</span>';
+  var dt=new Date(iso);
+  if(isNaN(dt.getTime())) return '<span class="upd" title="无更新时间">🕒 —</span>';
+  function p(n){return (n<10?'0':'')+n;}
+  var full=p(dt.getMonth()+1)+'-'+p(dt.getDate())+' '+p(dt.getHours())+':'+p(dt.getMinutes());
+  var ago=fmtAgo(iso);
+  return '<span class="upd" title="上次更新：'+full+'">🕒 <span data-ago="'+iso+'">'+(ago||full)+'</span></span>';
+}
 function fmtMD(iso){
   if(!iso)return '';
   var d=new Date(iso);
@@ -1116,10 +995,18 @@ function renderBoardTabs(){
   var el=document.getElementById('boardTabs');
   if(!el)return;
   var bw=((BUILDWATCH&&BUILDWATCH.projects)||[]).length;
+  var unrel=0;
+  if(BUILDWATCH&&BUILDWATCH.projects){
+    unrel=BUILDWATCH.projects.filter(function(p){
+      return p.comingSoon || (p.status||'')==='Private';
+    }).length;
+  }
+  var bwRel = bw - unrel;
   el.innerHTML=
     '<button class="tab '+(boardTab==='portwatch'?'on':'')+'" data-tab="portwatch">🏁 PortWatch 榜单<span class="cnt">'+pw+'</span></button>'+
     '<button class="tab '+(boardTab==='gtahub'?'on':'')+'" data-tab="gtahub">🌐 GTAHUB 仓库榜<span class="cnt">'+hub+'</span></button>'+
-    '<button class="tab '+(boardTab==='buildwatch'?'on':'')+'" data-tab="buildwatch">📊 BuildWatch 榜<span class="cnt">'+bw+'</span></button>';
+    '<button class="tab '+(boardTab==='buildwatch'?'on':'')+'" data-tab="buildwatch">📊 BuildWatch 榜<span class="cnt">'+bwRel+'</span></button>'+
+    (unrel?'<button class="tab '+(boardTab==='private'?'on':'')+'" data-tab="private">🔒 闭源/即将发布<span class="cnt">'+unrel+'</span></button>':'');
   el.querySelectorAll('.tab').forEach(function(b){
     b.onclick=function(){
       boardTab=b.getAttribute('data-tab');
@@ -1164,7 +1051,7 @@ function renderHubBoard(){
       '<div class="rk">'+(i+1)+'</div>'+
       '<div class="rname"><a href="'+esc(r.url)+'" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">'+esc(r.name)+'</a> '+newBadge+
       (r.lang?'<span class="lang">'+esc(r.lang)+'</span>':'')+
-      '<div class="rmeta">'+esc(fmtMD(r.updated)+' 更新')+' · '+esc(fmtAgo(r.updated))+' · 🍴 '+r.forks+desc+'</div>'+
+      '<div class="rmeta">'+fmtUpd(r.updated)+' · '+esc(fmtAgo(r.updated))+' · 🍴 '+r.forks+desc+'</div>'+
       vers+'</div>'+
       '<div class="rpct" style="color:var(--amber)">'+(r.stars||0)+'</div>'+
       '<div class="rbar"><div class="star-bar"><i style="width:'+pct+'%"></i></div></div>'+
@@ -1214,6 +1101,13 @@ function bwTick(){
     var p=new Date(d.predictAt).getTime();
     if(!isNaN(p)) predEl.innerHTML=bwFmtDur(p-now);
   }
+  /* 同步刷新所有"x小时前"相对时间（全局） */
+  var nodes=document.querySelectorAll('[data-ago]');
+  for(var i=0;i<nodes.length;i++){
+    var iso=nodes[i].getAttribute('data-ago');
+    var a=fmtAgo(iso);
+    if(a && nodes[i].textContent!==a) nodes[i].textContent=a;
+  }
 }
 
 function renderBuildWatchBoard(){
@@ -1230,64 +1124,36 @@ function renderBuildWatchBoard(){
     if(v.indexOf('NVIDIA')>=0) nv.push(p);
     if(v.indexOf('AMD')>=0) amd.push(p);
   });
-  /* 分组分数：优先用官方 vendorScores，没有则用总分 */
-  function scoreOf(p,key){
-    var vs=p.vendorScores||{};
-    if(vs[key]!=null) return Number(vs[key])||0;
-    return p.score||0;
-  }
   var topAll=ps[0].score||100;
-  var topNv=nv.length?Math.max.apply(null,nv.map(function(x){return scoreOf(x,'nvidia')})):0;
-  var topAmd=amd.length?Math.max.apply(null,amd.map(function(x){return scoreOf(x,'amd')})):0;
 
-  /* ---------- 头部：双分组进度条 + 倒计时 + 筛选 ---------- */
+  /* 只保留筛选 + 来源说明 */
   var head='<div class="bw-head">';
   head+='<div class="bw-src">数据来自 <a href="https://buildwatch.online/" target="_blank" rel="noopener">buildwatch.online</a>'+
         ' · 共 '+ps.length+' 个构建 · 更新于 '+esc(fmtMD(d.updated)+' '+fmtAgo(d.updated))+'</div>';
-
-  function bar(name,cls,top,list,filtKey){
-    var pct=topAll>0?Math.round(top/topAll*100):0;
-    var ticks=list.slice(0,12).map(function(p){
-      var left=topAll>0?Math.round(scoreOf(p,filtKey)/topAll*100):0;
-      return '<span class="bw-tick" style="left:'+left+'%" title="'+esc(p.name)+' '+scoreOf(p,filtKey)+'%"></span>';
-    }).join('');
-    var avatars=list.slice(0,8).map(function(p){
-      if(!p.avatar) return '';
-      return '<img class="bw-av" src="'+esc(p.avatar)+'" alt="'+esc(p.name)+'" loading="lazy" title="'+esc(p.name)+' '+scoreOf(p,filtKey)+'%">';
-    }).join('');
-    return '<div class="bw-row">'+
-      '<div class="bw-tag '+cls+'">'+name+'</div>'+
-      '<div class="bw-barwrap"><div class="bw-bar '+cls+'"><i style="width:'+pct+'%"></i>'+ticks+'</div>'+
-      '<div class="bw-avs">'+avatars+'</div></div>'+
-      '<div class="bw-pct '+cls+'">'+top+'%</div>'+
-    '</div>';
-  }
-  head+=bar('NVIDIA','nv',topNv,nv,'nvidia');
-  head+=bar('AMD','amd',topAmd,amd,'amd');
-
-  /* 倒计时 */
-  head+='<div class="bw-timers">'+
-    '<div class="bw-timer"><span class="bw-tl">⏱ 自 EXE 发布</span><b id="bwExeTimer">—</b></div>'+
-    '<div class="bw-timer"><span class="bw-tl">⏳ 预计可玩</span><b id="bwPredTimer" class="hot">—</b></div>'+
-    (d.predictAt?('<div class="bw-pred">目标 '+esc(String(d.predictAt).slice(0,10))+'</div>'):'')+
-  '</div>';
-
-  /* 筛选 */
   head+='<div class="bw-filters">'+
     '<button class="bw-f '+(bwFilter==='all'?'on':'')+'" data-f="all">全部 '+ps.length+'</button>'+
     '<button class="bw-f '+(bwFilter==='nvidia'?'on':'')+'" data-f="nvidia">NVIDIA '+nv.length+'</button>'+
     '<button class="bw-f '+(bwFilter==='amd'?'on':'')+'" data-f="amd">AMD '+amd.length+'</button>'+
   '</div></div>';
 
-  /* ---------- 列表 ---------- */
-  var list = bwFilter==='nvidia'?nv : bwFilter==='amd'?amd : ps;
+  /* 分离：已发布 vs 闭源未发布 */
+  function isReleased(p){
+    return !p.comingSoon && (p.status||'') !== 'Private';
+  }
+  var releasedPs = ps.filter(isReleased);
+  var unrelPs = ps.filter(function(p){ return !isReleased(p); });
+
+  var srcList = bwFilter==='nvidia'?nv : bwFilter==='amd'?amd : ps;
+  var list = srcList.filter(isReleased);
+
   var html=head+'<div class="thead"><span>#</span><span>项目 / 状态</span><span>分数</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
 
   var NOW=Date.now(), SIX_H=6*3600*1000;
-  list.forEach(function(p,i){
+  list.forEach(function(p,i){   /* 只对已发布项目编号 */
     var updT=p.updated?new Date(p.updated).getTime():0;
     var isNew=updT && (NOW-updT)<SIX_H;
     var newBadge=isNew?'<span class="new-badge" title="近 6 小时有更新">new</span>':'';
+    var updBadge=fmtUpd(p.updated);
     var score=p.score||0;
     var pct=topAll>0?Math.round(score/topAll*100):score;
 
@@ -1317,7 +1183,7 @@ function renderBuildWatchBoard(){
       '<div class="rname">'+av+esc(p.name)+' '+newBadge+' '+verBadge+
       ' <span class="st '+stCls+'">'+stTxt+'</span>'+
       (vend?'<span class="lang">'+vend+'</span>':'')+
-      '<div class="rmeta">'+esc(p.author||'')+(p.author?' · ':'')+esc(fmtMD(p.updated)+' 更新')+' · '+esc(fmtAgo(p.updated))+
+      '<div class="rmeta">'+esc(p.author||'')+(p.author?' · ':'')+updBadge+
       (mParts.length?(' · '+mParts.join(' · ')):'')+'</div>'+
       '</div>'+
       '<div class="rpct" style="color:var(--cyan)">'+score+'%</div>'+
@@ -1326,18 +1192,68 @@ function renderBuildWatchBoard(){
       '<div class="rlinks">'+links+'</div></div>';
   });
   html+='<div class="bfoot">BuildWatch 评分 = 该站在统一 Xbox Series X 配置下实测的可玩度。'+
-         '<span class="new-badge">new</span> = 近 6 小时有更新。✓ 已验证来自实测，~ 估算来自公开报告。</div>';
+         '<span class="new-badge">new</span> = 近 6 小时有更新。✓ 已验证来自实测，~ 估算来自公开报告。'+
+         '🔒 = 闭源未发布，不参与排名。</div>';
   box.innerHTML=html;
 
-  /* 绑定筛选 + 启动倒计时 */
   box.querySelectorAll('.bw-f').forEach(function(b){
     b.onclick=function(){ bwSetFilter(b.getAttribute('data-f')); };
   });
-  bwTick();
-  if(!bwTimerStarted){
-    bwTimerStarted=true;
-    setInterval(bwTick, 1000);
+}
+
+/* ===== 闭源 / 即将发布 榜单 ===== */
+function renderPrivateBoard(){
+  var box=document.getElementById('board');
+  var d=BUILDWATCH||{};
+  var ps=d.projects||[];
+  var unrel = ps.filter(function(p){
+    return p.comingSoon || (p.status||'')==='Private';
+  });
+  if(!unrel.length){
+    box.innerHTML='<div class="gh-head">✅ 目前没有闭源未发布的项目。</div>';
+    return;
   }
+  unrel.sort(function(a,b){ return (b.score||0)-(a.score||0); });
+
+  var html='<div class="gh-head">'+
+    '<b>🔒 闭源 / 即将发布</b> · 共 '+unrel.length+' 个项目 · 数据来自 '+
+    '<a href="https://buildwatch.online/" target="_blank" rel="noopener">buildwatch.online</a>'+
+    '<br><span style="color:var(--sub);font-size:10px">这些项目尚未开源或未开放下载，'+
+    '分数来自开发者自报或第三方转述，仅供参考。不计入正式排名。</span></div>';
+
+  html+='<div class="thead"><span>#</span><span>项目 / 状态</span><span>分数</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
+
+  unrel.forEach(function(p,i){
+    var score=p.score||0;
+    var vend=(p.vendor||[]).map(function(v){return v==='AMD'?'A卡':'N卡'}).join('/');
+    var m=p.metrics||{};
+    var mParts=[];
+    if(m.story && m.story!=='N/A' && m.story!=='—') mParts.push('剧情 '+m.story);
+    if(m.stability && m.stability!=='N/A' && m.stability!=='—') mParts.push('稳定 '+m.stability);
+    if(m.graphics && m.graphics!=='N/A' && m.graphics!=='—') mParts.push('画质 '+m.graphics);
+    var av = p.avatar ? '<img class="r-av" src="'+esc(p.avatar)+'" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '';
+    var links='';
+    if(p.url) links+='<a class="mini" href="'+esc(p.url)+'" target="_blank" rel="noopener">官网↗</a>';
+    links+='<a class="mini" href="https://buildwatch.online/" target="_blank" rel="noopener">BuildWatch↗</a>';
+
+    html+='<div class="rrow unrel-row">'+
+      '<div class="rk">'+(i+1)+'</div>'+
+      '<div class="rname">'+av+esc(p.name)+
+      ' <span class="st st-old">'+esc(p.status||'闭源')+'</span>'+
+      (vend?'<span class="lang">'+vend+'</span>':'')+
+      ' <span class="ver-tag priv">🔒 未开放下载</span>'+
+      '<div class="rmeta">'+esc(p.author||'')+(p.author?' · ':'')+fmtUpd(p.updated)+
+      (mParts.length?(' · '+mParts.join(' · ')):'')+'</div>'+
+      '</div>'+
+      '<div class="rpct" style="color:#8b9ab3">'+score+'%</div>'+
+      '<div class="rbar"><div class="bar"><i style="width:'+score+'%;background:linear-gradient(90deg,#3a4761,#5a6a89)"></i></div></div>'+
+      '<div class="rfps">—<small>fps</small></div>'+
+      '<div class="rlinks">'+links+'</div></div>';
+  });
+
+  html+='<div class="bfoot">🔒 闭源项目无公开版本可供实测，帧率列不显示。'+
+         '分数若标注来源为开发者自报，可信度低于已验证项目。</div>';
+  box.innerHTML=html;
 }
 
 function renderProjects(){
@@ -1435,6 +1351,70 @@ function fmtWhen(iso){
   return (d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
 }
 
+/* ===== 右侧栏：配置推荐 ===== */
+var recTier='mid';
+
+function recSetTier(k){
+  recTier=k;
+  renderConfigRec();
+}
+
+function renderConfigRec(){
+  var el=document.getElementById('configRec');
+  if(!el) return;
+  var C=(typeof CONFIG==='object'&&CONFIG)?CONFIG:null;
+  if(!C||!C.tiers||!C.tiers.length){
+    el.innerHTML='<div class="vempty">配置数据加载中…</div>';
+    return;
+  }
+  var cur=null;
+  for(var i=0;i<C.tiers.length;i++){
+    if(C.tiers[i].key===recTier) cur=C.tiers[i];
+  }
+  if(!cur) cur=C.tiers[0];
+
+  var h='<div class="rec-card">';
+  h+='<div class="rec-tabs">';
+  C.tiers.forEach(function(t){
+    h+='<button class="rec-tab '+(t.key===cur.key?'on':'')+'" data-t="'+t.key+'">'+esc(t.label)+'</button>';
+  });
+  h+='</div>';
+
+  h+='<div class="rec-cfg">'+esc(cur.example)+'</div>';
+  h+='<div class="rec-desc">'+esc(cur.desc)+'</div>';
+
+  h+='<div class="rec-list">';
+  cur.top.forEach(function(s,i){
+    var medal = i===0?'🥇':(i===1?'🥈':'🥉');
+    var barCol = i===0?'linear-gradient(90deg,#ffb800,#ff6b00)':(i===1?'linear-gradient(90deg,#00d4ff,#4a7bff)':'linear-gradient(90deg,#2ed573,#00d4ff)');
+    var pct = Math.min(100, Math.round(s.med/35*100));
+    h+='<div class="rec-item">'+
+      '<div class="rec-top">'+
+        '<span class="rec-medal">'+medal+'</span>'+
+        '<span class="rec-name">'+esc(s.build)+'</span>'+
+        '<span class="rec-fps">'+s.med+'<i>fps</i></span>'+
+      '</div>'+
+      '<div class="rec-bar"><i style="width:'+pct+'%;background:'+barCol+'"></i></div>'+
+      '<div class="rec-meta">样本 '+s.n+' 条 · 最低 '+s.lo+' fps · 稳定性 '+s.stab+'%</div>'+
+    '</div>';
+  });
+  h+='</div>';
+
+  if(cur.covered&&cur.covered.length){
+    h+='<div class="rec-cov">覆盖显卡：'+cur.covered.slice(0,4).map(function(g){
+      return '<span class="rec-chip">'+esc(g)+'</span>';
+    }).join('')+(cur.covered.length>4?'<span class="rec-chip">+'+(cur.covered.length-4)+'</span>':'')+'</div>';
+  }
+
+  h+='<div class="rec-foot">基于 '+C.samples+' 条真实实测样本 · 1440p→4K 统一测试</div>';
+  h+='</div>';
+  el.innerHTML=h;
+
+  el.querySelectorAll('.rec-tab').forEach(function(b){
+    b.onclick=function(){ recSetTier(b.getAttribute('data-t')); };
+  });
+}
+
 function renderVoices(){
   var S='https://portwatch-vi.xyz';
   var V=[];
@@ -1519,8 +1499,10 @@ function collectEnglish(){
   return arr;
 }
 function renderAll(){
-  renderKpis();renderBoard();renderProjects();renderMods();renderHeadlines();renderNews();renderPin();renderFb();renderVoices();
+  renderKpis();renderOverview();renderBoard();renderProjects();renderMods();renderHeadlines();renderNews();renderPin();renderFb();renderConfigRec();renderVoices();
   var u=(DATA.community.updated||'');
+  var su=document.getElementById('srcUpdated');
+  if(su){ su.textContent = u ? (u.slice(0,16).replace('T',' ')+' UTC') : '—'; }
   document.getElementById('stamp').textContent=u.slice(0,16).replace('T',' ')+' UTC';
   document.getElementById('stamp2').textContent=((DATA.community.totals||{}).testers||0).toLocaleString()+' 名测试者 · '+((DATA.community.totals||{}).reports||0).toLocaleString()+' 份报告';
 }
@@ -1590,8 +1572,8 @@ function applyMode(){
 /* ===== 初始化 ===== */
 applyMode();
 renderAll();
-setDot('','每 15 分钟自动检测更新');
-setInterval(function(){checkVersion(false)},15*60*1000);
+setDot('','每 5 分钟检测新数据');
+setInterval(function(){checkVersion(false)},5*60*1000);   /* 每 5 分钟检测新数据 */
 // 首次检测（延迟 2 秒，避免阻塞首屏）
 setTimeout(function(){checkVersion(false)},2000);
 </script>
@@ -1624,7 +1606,7 @@ setTimeout(function(){checkVersion(false)},2000);
   }catch(e){}
 })();
 </script>
-</body></html>"""
+</body></body></html>"""
 
 def main():
     print("[1/3] 下载数据...")
@@ -1719,13 +1701,20 @@ def main():
     rel_payload = json.dumps(releases, ensure_ascii=False, separators=(",", ":"))
     hub_payload = json.dumps(gtahub, ensure_ascii=False, separators=(",", ":"))
     traffic_payload = json.dumps(traffic, ensure_ascii=False, separators=(",", ":"))
+    cfg_path = os.path.join(HERE, "config_recommend.json")
+    if os.path.exists(cfg_path):
+        config_payload = open(cfg_path, encoding="utf-8").read().strip()
+    else:
+        config_payload = '{"tiers":[],"samples":0}'
+        print("  [警告] config_recommend.json 不存在")
     bw_payload = json.dumps(buildwatch, ensure_ascii=False, separators=(",", ":"))
     html = (TEMPLATE.replace("__SNAPSHOT__", payload)
                     .replace("__PRETRANS__", pretrans_payload)
                     .replace("__RELEASES__", rel_payload)
                     .replace("__GTAHUB__", hub_payload)
                     .replace("__TRAFFIC__", traffic_payload)
-                    .replace("__BUILDWATCH__", bw_payload))
+                    .replace("__BUILDWATCH__", bw_payload)
+                    .replace("__CONFIG__", config_payload))
     open(OUT, "w", encoding="utf-8").write(html)
     print(f"[OK] {OUT} ({len(html)} 字符)")
 
