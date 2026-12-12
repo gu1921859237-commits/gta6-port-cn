@@ -393,17 +393,17 @@ body>.wrap::before{
 }
 /* ===== 主角人像装饰（不遮挡文字） ===== */
 .hero-deco{
-  position:absolute;right:-10px;bottom:-24px;
-  width:min(360px,34%);height:72%;
-  background:url("assets/deco/pair-club.webp") right bottom/contain no-repeat;
-  opacity:.42;pointer-events:none;z-index:0;
-  filter:brightness(.86) saturate(.95);
+  position:absolute;right:0;top:0;bottom:0;
+  width:min(620px,52%);
+  background:url("assets/deco/pair-club.webp") right center/cover no-repeat;
+  opacity:.96;pointer-events:none;z-index:0;
 }
 .hero-deco::after{
   content:"";position:absolute;inset:0;
-  background:linear-gradient(90deg,rgba(7,10,18,.55),transparent 42%);
+  background:linear-gradient(90deg,rgba(7,10,18,.82) 0%,rgba(7,10,18,.35) 26%,transparent 52%);
 }
 .hero>*{position:relative;z-index:1}
+.hero .hero-deco{z-index:0}
 .hero-logo{
   display:block;width:150px;height:auto;
   margin:0 0 12px;position:relative;z-index:1;
@@ -434,7 +434,7 @@ body>.wrap::before{
 }
 .tag{font-size:11px;letter-spacing:2px;color:var(--cyan);border:1px solid rgba(0,212,255,.4);border-radius:20px;padding:2px 11px;display:inline-block;margin-bottom:8px}
 h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var(--cyan),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p{color:var(--sub);font-size:12.5px;max-width:820px}.hero .stamp{font-size:11px;color:#6f7d96;margin-top:8px}.hero .stamp b{color:var(--cyan)}
+.hero p{color:var(--sub);font-size:12.5px;max-width:min(560px,56%)}.hero .stamp{font-size:11px;color:#6f7d96;margin-top:8px}.hero .stamp b{color:var(--cyan)}
 .toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .btn{font-size:12px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:9px;padding:8px 14px;transition:.2s}
 .btn:hover{border-color:var(--cyan);color:var(--cyan)}
