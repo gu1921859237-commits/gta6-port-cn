@@ -191,6 +191,7 @@ GTAHUB_CACHE = os.path.join(HERE, "gtahub.json")
 GTAHUB_TTL = 900
 GTAHUB_BASE = "https://git.gtahub.st/api/v1"
 GTAHUB_TOP = 24          # 抓前 24 名
+GTAHUB_PINNED = ["Nerr/larp-nerr"]   # 置顶项目（永远排最前）
 GTAHUB_REL_LIMIT = 12    # 只为前 12 名抓 releases
 
 
@@ -251,8 +252,13 @@ def fetch_gtahub():
             break
         time.sleep(0.3)
 
-    # 为前 N 名抓 releases（最多 3 个）
-    for r in repos[:GTAHUB_REL_LIMIT]:
+    # 为前 N 名 + 置顶项目抓 releases（最多 3 个）
+    rel_targets = list(repos[:GTAHUB_REL_LIMIT])
+    for pname in GTAHUB_PINNED:
+        for r in repos:
+            if r["name"] == pname and r not in rel_targets:
+                rel_targets.append(r)
+    for r in rel_targets:
         try:
             rel = _gtahub_get(f"{GTAHUB_BASE}/repos/{r['name']}/releases?limit=5")
             vs = []
@@ -270,9 +276,18 @@ def fetch_gtahub():
             pass
         time.sleep(0.2)
 
+    # 置顶：把指定项目移到最前（保持内部顺序）
+    pinned_rows, others = [], []
+    for r in repos:
+        (pinned_rows if r["name"] in GTAHUB_PINNED else others).append(r)
+    if pinned_rows:
+        repos = pinned_rows + others
+        print(f"  [gtahub] 置顶 {len(pinned_rows)} 个项目：{[x['name'] for x in pinned_rows]}")
+
     data = {
         "updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": "git.gtahub.st",
+        "pinned": GTAHUB_PINNED,
         "repos": repos,
     }
     try:
