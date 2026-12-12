@@ -22,11 +22,36 @@ SOURCES = {
 def fetch_all():
     out = {}
     for name, url in SOURCES.items():
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        raw = urllib.request.urlopen(req, timeout=8).read().decode("utf-8")
-        open(os.path.join(HERE, name + ".json"), "w", encoding="utf-8").write(raw)
-        out[name] = json.loads(raw)
-        print(f"  [下载] {name}.json ({len(raw)} bytes)")
+        local = os.path.join(HERE, name + ".json")
+        raw = None
+        last_err = None
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                raw = urllib.request.urlopen(req, timeout=25).read().decode("utf-8")
+                json.loads(raw)          # 校验完整性
+                break
+            except Exception as ex:
+                last_err = ex
+                raw = None
+                time.sleep(1.5 + attempt)
+        if raw is None:
+            # 网络失败时回退到本地缓存
+            if os.path.exists(local):
+                raw = open(local, encoding="utf-8").read()
+                print(f"  [缓存] {name}.json（网络失败，用本地缓存）")
+            else:
+                print(f"  [跳过] {name}.json 下载失败: {str(last_err)[:50]}")
+                out[name] = {}
+                continue
+        else:
+            with open(local, "w", encoding="utf-8") as f:
+                f.write(raw)
+            print(f"  [下载] {name}.json ({len(raw)} bytes)")
+        try:
+            out[name] = json.loads(raw)
+        except Exception:
+            out[name] = {}
     return out
 
 
@@ -112,29 +137,33 @@ def _gh_api(url, token=None):
 
 
 def fetch_traffic(token=None, owner="gu1921859237-commits", repo="gta6-port-cn"):
-    """读取 GitHub 仓库最近 14 天的访问/克隆统计（Traffic API，需 push 权限 token）。
-    无 token 或权限不足时返回空字典，页面会显示占位。"""
-    if not token:
-        return {}
+    """读取仓库热度指标。
+    - Star / Fork / Watch：任意 token 或匿名均可读
+    - 浏览 / 访客 / 克隆：需要 push 权限 token（Traffic API），无权限时留空
+    """
     out = {"days": 14}
+    # 基础热度（无需特权）
     try:
-        v = _gh_api(f"https://api.github.com/repos/{owner}/{repo}/traffic/views", token)
-        out["views"] = v.get("count", 0)
-        out["uniques"] = v.get("uniques", 0)
-        out["updatedAt"] = v.get("timestamp") or ""
+        info = _gh_api(f"https://api.github.com/repos/{owner}/{repo}", token)
+        out["stars"] = info.get("stargazers_count", 0)
+        out["forks"] = info.get("forks_count", 0)
+        out["watchers"] = info.get("subscribers_count", 0)
+        out["repoUpdated"] = (info.get("pushed_at") or "")[:10]
     except Exception as ex:
-        print(f"    [traffic] views 失败: {str(ex)[:50]}")
-    try:
-        c = _gh_api(f"https://api.github.com/repos/{owner}/{repo}/traffic/clones", token)
-        out["clones"] = c.get("count", 0)
-    except Exception as ex:
-        print(f"    [traffic] clones 失败: {str(ex)[:50]}")
-    if out.get("updatedAt"):
+        print(f"    [traffic] repo 信息失败: {str(ex)[:50]}")
+    # 流量（需要特权，失败不影响）
+    if token:
         try:
-            dt = datetime.datetime.fromisoformat(out["updatedAt"].replace("Z", "+00:00"))
-            out["updated"] = dt.strftime("%m-%d %H:%M") + " UTC"
-        except Exception:
-            out["updated"] = ""
+            v = _gh_api(f"https://api.github.com/repos/{owner}/{repo}/traffic/views", token)
+            out["views"] = v.get("count", 0)
+            out["uniques"] = v.get("uniques", 0)
+        except Exception as ex:
+            print(f"    [traffic] views 无权限: {str(ex)[:40]}")
+        try:
+            c = _gh_api(f"https://api.github.com/repos/{owner}/{repo}/traffic/clones", token)
+            out["clones"] = c.get("count", 0)
+        except Exception as ex:
+            print(f"    [traffic] clones 无权限: {str(ex)[:40]}")
     return out
 
 
@@ -699,11 +728,13 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
     <img class="vs-badge" src="https://hits.sh/gu1921859237-commits.github.io/gta6-port-cn.svg?label=views&color=00d4ff" alt="页面访问量" loading="lazy">
   </span>
   <span class="vs-sep">·</span>
+  <span class="vs-item">⭐ Star <b id="vsStars">—</b></span>
+  <span class="vs-sep">·</span>
+  <span class="vs-item">🍴 Fork <b id="vsForks">—</b></span>
+  <span class="vs-sep">·</span>
+  <span class="vs-item">👀 关注 <b id="vsWatch">—</b></span>
+  <span class="vs-sep">·</span>
   <span class="vs-item">📦 仓库浏览 <b id="vsRepoViews">—</b></span>
-  <span class="vs-sep">·</span>
-  <span class="vs-item">👤 独立访客 <b id="vsUniq">—</b></span>
-  <span class="vs-sep">·</span>
-  <span class="vs-item">⬇ 克隆 <b id="vsClones">—</b></span>
   <span class="vs-note" id="vsNote">数据加载中…</span>
 </div>
 
@@ -1271,15 +1302,18 @@ setTimeout(function(){checkVersion(false)},2000);
       if(v==null || v===''){ el.textContent='—'; return; }
       el.textContent=Number(v).toLocaleString();
     }
-    if(T && (T.views!=null || T.uniques!=null)){
-      setNum('vsRepoViews',T.views);
-      setNum('vsUniq',T.uniques);
-      setNum('vsClones',T.clones);
-      var days=T.days?('近 '+T.days+' 天'):'';
-      if(note){ note.textContent='GitHub 仓库流量 · '+days+(T.updated?' · '+T.updated:''); note.className='vs-note ok'; }
-    }else{
-      setNum('vsRepoViews',null); setNum('vsUniq',null); setNum('vsClones',null);
-      if(note){ note.textContent='仓库流量需 GITHUB_TOKEN（Actions 中自动启用）'; note.className='vs-note'; }
+    if(!T){ if(note){note.textContent='暂无统计';note.className='vs-note';} return; }
+    setNum('vsStars',T.stars);
+    setNum('vsForks',T.forks);
+    setNum('vsWatch',T.watchers);
+    setNum('vsRepoViews',T.views);
+    var parts=[];
+    if(T.repoUpdated) parts.push('仓库更新 '+T.repoUpdated);
+    if(T.views!=null) parts.push('近 '+T.days+' 天流量');
+    else parts.push('仓库流量需 PAT 权限');
+    if(note){
+      note.textContent=parts.join(' · ');
+      note.className='vs-note'+(T.views!=null?' ok':'');
     }
   }catch(e){}
 })();
