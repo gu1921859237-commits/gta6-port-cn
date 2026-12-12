@@ -345,11 +345,73 @@ TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>GTA6 移植项目 · 中文实时看板</title>
 <style>
-:root{--bg:#080b12;--card:#111725;--card2:#0d1320;--line:#232d42;--txt:#e8edf7;--sub:#8b98b0;--amber:#ffb800;--cyan:#00d4ff;--red:#ff4757;--green:#2ed573;--purple:#a55bff}
+:root{
+  --bg:#070a12;--card:rgba(17,23,37,.62);--card2:rgba(13,19,32,.72);
+  --line:rgba(120,150,205,.16);--line-hi:rgba(0,212,255,.42);
+  --txt:#eaf0fa;--sub:#8b98b0;
+  --amber:#ffb800;--cyan:#00d4ff;--red:#ff4757;--green:#2ed573;--purple:#a55bff;
+  --glass:rgba(16,22,36,.58);--glass-hi:rgba(22,31,50,.72);
+  --neon:rgba(0,212,255,.55);--neon2:rgba(255,184,0,.5);
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:radial-gradient(1000px 520px at 12% -10%,#1b2440 0%,transparent 60%),radial-gradient(850px 480px at 110% 5%,#2a1630 0%,transparent 55%),var(--bg);color:var(--txt);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6;padding:22px 16px 50px}
+body{
+  background:var(--bg);color:var(--txt);
+  font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  line-height:1.6;padding:22px 16px 50px;
+  position:relative;min-height:100vh;overflow-x:hidden;
+}
+/* 背景图：模糊 + 压暗 */
+body::before{
+  content:"";position:fixed;inset:-4%;z-index:-3;
+  background:url("assets/bg-vicecity.jpg") center 35%/cover no-repeat;
+  filter:blur(5px) brightness(.68) saturate(1.05);
+  transform:scale(1.04);pointer-events:none;
+}
+/* 半透明暗色遮罩，保证文字清晰 */
+body::after{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    linear-gradient(180deg,rgba(6,9,17,.50) 0%,rgba(6,9,17,.64) 40%,rgba(6,9,17,.80) 100%),
+    radial-gradient(900px 520px at 12% -8%,rgba(0,120,180,.20),transparent 62%),
+    radial-gradient(760px 460px at 108% 4%,rgba(150,40,120,.18),transparent 58%);
+}
+/* 顶部霓虹光带 */
+body>.wrap::before{
+  content:"";display:block;height:2px;margin:0 0 16px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,rgba(0,212,255,.55),rgba(255,184,0,.5),rgba(165,91,255,.45),transparent);
+  filter:blur(.4px);opacity:.85;
+}
 .wrap{max-width:1120px;margin:0 auto}
-.hero{border:1px solid var(--line);border-radius:18px;padding:22px 26px;margin-bottom:14px;background:linear-gradient(135deg,rgba(0,212,255,.09),rgba(255,184,0,.04) 55%,transparent)}
+.hero{
+  position:relative;border:1px solid var(--line);border-radius:18px;
+  padding:22px 26px 20px;margin-bottom:14px;overflow:hidden;
+  background:linear-gradient(135deg,rgba(0,212,255,.10),rgba(165,91,255,.05) 42%,rgba(255,184,0,.04) 72%,transparent),
+             var(--glass);
+  backdrop-filter:blur(14px) saturate(1.15);
+  -webkit-backdrop-filter:blur(14px) saturate(1.15);
+  box-shadow:0 10px 32px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.05);
+}
+.hero-logo{
+  display:block;width:150px;max-width:40%;height:auto;
+  margin:0 0 12px;filter:drop-shadow(0 6px 16px rgba(0,0,0,.6));
+}
+@media(max-width:640px){
+  .hero-logo{width:136px;max-width:52%}
+  /* 移动端：降低模糊开销，保证流畅 */
+  body::before{filter:blur(4px) brightness(.36) saturate(.85)}
+  .hero,.kpi,.card,.listbox,.voice,.board,.tabs{
+    backdrop-filter:blur(8px) saturate(1.05);
+    -webkit-backdrop-filter:blur(8px) saturate(1.05);
+  }
+  .hero{padding:18px 18px 16px}
+  .kpi,.card,.voice{clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+}
+/* 减少动态效果偏好 */
+@media(prefers-reduced-motion:reduce){
+  .kpi,.card,.voice,.listbox,.tabs,.hero{transition:none}
+  .kpi:hover,.card:hover,.voice:hover,.listbox:hover,.tabs:hover{transform:none}
+  .new-badge{animation:none}
+}
 .tag{font-size:11px;letter-spacing:2px;color:var(--cyan);border:1px solid rgba(0,212,255,.4);border-radius:20px;padding:2px 11px;display:inline-block;margin-bottom:8px}
 h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var(--cyan),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{color:var(--sub);font-size:12.5px;max-width:820px}.hero .stamp{font-size:11px;color:#6f7d96;margin-top:8px}.hero .stamp b{color:var(--cyan)}
@@ -366,9 +428,13 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .pin{background:rgba(255,184,0,.08);border:1px solid rgba(255,184,0,.26);border-radius:10px;padding:9px 14px;font-size:11.5px;color:#e7c98a;margin-bottom:14px}.pin b{color:var(--amber)}
 .sec{font-size:15px;margin:20px 0 9px;display:flex;align-items:center;gap:9px}.sec:before{content:"";width:4px;height:15px;border-radius:3px;background:linear-gradient(var(--cyan),var(--purple))}.sec small{font-size:10px;color:var(--sub);font-weight:400;margin-left:auto}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px}.kpi .v{font-size:22px;font-weight:700}.kpi .l{font-size:10.5px;color:var(--sub);margin-top:4px}
+.kpi{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:13px 15px}.kpi .v{font-size:22px;font-weight:700}.kpi .l{font-size:10.5px;color:var(--sub);margin-top:4px}
 .cyan{color:var(--cyan)}.amber{color:var(--amber)}.green{color:var(--green)}.purple{color:var(--purple)}.red{color:var(--red)}
-.board{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.board{
+  background:var(--glass);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  box-shadow:0 6px 22px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.045);
+}
+.board:hover{border-color:rgba(0,212,255,.26)}
 .thead,.rrow{display:grid;grid-template-columns:26px 1.5fr 50px 1fr 48px 100px;align-items:center;gap:9px;padding:9px 14px}
 .thead{font-size:10px;color:var(--sub);background:var(--card2);border-bottom:1px solid var(--line)}
 .rrow{border-bottom:1px solid #1b2436;font-size:12px}.rrow:last-child{border-bottom:none}.rrow.top{background:linear-gradient(90deg,rgba(255,184,0,.06),transparent 60%)}
@@ -421,7 +487,43 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .fb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px;text-decoration:none;color:var(--txt);transition:.2s}.fb:hover{border-color:var(--cyan);transform:translateY(-2px)}
 .fb b{display:block;font-size:12.5px;margin-bottom:3px}.fb span{font-size:10.5px;color:var(--sub)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+/* 统一玻璃卡片基类 */
+.kpi,.board,.card,.listbox,.voice,.hero,.frame-wrap,.tabs{
+  backdrop-filter:blur(12px) saturate(1.12);
+  -webkit-backdrop-filter:blur(12px) saturate(1.12);
+}
+.kpi,.card,.listbox,.voice,.tabs{
+  background:var(--glass);
+  border:1px solid var(--line);
+  box-shadow:0 4px 16px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.045);
+  transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease,background .22s ease;
+}
+.kpi:hover,.card:hover,.voice:hover,.listbox:hover,.tabs:hover{
+  transform:translateY(-2px);
+  border-color:var(--line-hi);
+  background:var(--glass-hi);
+  box-shadow:0 8px 26px rgba(0,0,0,.42),0 0 0 1px rgba(0,212,255,.10),inset 0 1px 0 rgba(255,255,255,.06);
+}
+/* GTA 风格切角（左上 / 右下） */
+.card,.kpi,.voice{
+  position:relative;
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+}
+/* 切角处的霓虹斜边（左上：青色） */
+.card::after,.kpi::after,.voice::after{
+  content:"";position:absolute;pointer-events:none;
+  left:0;top:0;width:23px;height:23px;
+  background:linear-gradient(135deg,transparent calc(50% - 1.2px),var(--cyan) calc(50% - 1.2px) calc(50% + 0.4px),transparent calc(50% + 0.4px));
+  opacity:.75;filter:drop-shadow(0 0 3px rgba(0,212,255,.55));
+}
+/* 切角处的霓虹斜边（右下：琥珀） */
+.card::before,.kpi::before,.voice::before{
+  content:"";position:absolute;pointer-events:none;
+  right:0;bottom:0;width:23px;height:23px;
+  background:linear-gradient(315deg,transparent calc(50% - 1.2px),var(--amber) calc(50% - 1.2px) calc(50% + 0.4px),transparent calc(50% + 0.4px));
+  opacity:.62;filter:drop-shadow(0 0 3px rgba(255,184,0,.45));
+}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .cname{font-size:12.5px;font-weight:700}.cmeta{font-size:10px;color:var(--sub);margin-top:2px}
 .csum{font-size:10.8px;color:#aab5cb;margin:7px 0}
 .bad{font-size:9px;padding:1px 6px;border-radius:8px;background:rgba(0,212,255,.12);color:var(--cyan);border:1px solid rgba(0,212,255,.3);margin-left:5px}
@@ -432,7 +534,7 @@ h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var
 .nd{font-size:10px;color:var(--sub)}.cat{color:var(--purple);margin-left:6px}.nt{font-size:12px;font-weight:600;margin:2px 0}.ndek{font-size:10.5px;color:#9faac0}
 .nsrc{margin-top:4px;display:flex;gap:7px;flex-wrap:wrap}.nsrc a{font-size:9.5px;color:var(--cyan);text-decoration:none;border:1px solid rgba(0,212,255,.25);border-radius:5px;padding:1px 6px}.nsrc a:hover{background:rgba(0,212,255,.1)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.listbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 17px}.listbox h3{font-size:12.5px;margin-bottom:8px}
+.listbox{background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:14px 17px}.listbox h3{font-size:12.5px;margin-bottom:8px}
 .listbox ul{list-style:none}.listbox li{font-size:11px;padding:5px 0;border-bottom:1px dashed #202a3e;color:#aab5cb}.listbox li:last-child{border:none}
 .listbox a{color:#cfe0ff;text-decoration:none}.listbox a:hover{color:var(--cyan);text-decoration:underline}.listbox li span{color:var(--sub);font-size:10px}
 .src{font-size:10.5px;color:#7c8aa4;margin-top:15px}
@@ -451,8 +553,8 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 .sidebar::-webkit-scrollbar{width:5px}.sidebar::-webkit-scrollbar-thumb{background:#2a3549;border-radius:3px}
 .sb-title{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;position:sticky;top:0;background:var(--bg);padding:5px 0;z-index:2}
 .sb-title small{font-size:9.5px;color:var(--sub);font-weight:400;margin-left:auto}
-.voice{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:11px 13px;transition:.2s}
-.voice:hover{border-color:#354665}
+.voice{background:var(--glass);border:1px solid var(--line);border-radius:11px;padding:11px 13px}
+.voice:hover{border-color:var(--line-hi)}
 .vh{display:flex;align-items:center;gap:6px;margin-bottom:7px;flex-wrap:wrap}
 .vt{font-size:9px;padding:1px 7px;border-radius:8px;font-weight:700;letter-spacing:.3px}
 .vt-pin{background:rgba(255,184,0,.15);color:var(--amber);border:1px solid rgba(255,184,0,.32)}
@@ -478,6 +580,7 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
 <body><div class="wrap">
 
 <div class="hero">
+  <img class="hero-logo" src="assets/logo.png" alt="Grand Theft Auto VI" loading="eager" decoding="async">
   <span class="tag">可分享 · 15 分钟自动更新 · 汉化按钮</span>
   <h1>GTA6 <span>PC 移植</span>中文实时看板</h1>
   <p class="owner-only">数据来自 PortWatch 社区实测（每 3 小时刷新）。本页已内嵌完整数据快照，分享出去打开即看中文；联网时每 15 分钟自动检测更新。</p>
