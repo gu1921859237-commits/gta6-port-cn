@@ -7,7 +7,7 @@ GTA6 中文看板生成器（自包含单文件 · 可分享 · 访问时更新 
 生成的 HTML 内嵌全部数据快照（分享出去打开即看），后台定时重建、前端每次访问检测一次，
 失败则保留内嵌数据。汉化按钮使用生成时预翻译的中文（内嵌），手机端无需联网。
 """
-import json, os, re, urllib.request, urllib.parse, datetime, time
+import json, os, re, math, urllib.request, urllib.parse, datetime, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "gta6-port-tracker.html")
@@ -367,6 +367,119 @@ def fetch_buildwatch():
     except Exception:
         pass
     print(f"  [buildwatch] 抓到 {len(projects)} 个项目")
+    return out
+
+
+CONFIG_TIERS = [
+    {"key": "low", "label": "低配",
+     "example": "i5-12400F + RTX 3060 12GB + 16GB",
+     "desc": "1080p 中等画质能跑起来就算赢",
+     "gpus": ["RTX 3060 12GB", "RTX 4060", "RTX 2060", "GTX 1660 Ti",
+              "RX 6600", "RX 6600 XT", "RX 5700 XT"]},
+    {"key": "mid", "label": "中配",
+     "example": "i5-14600KF + RTX 5060 Ti 16GB + 32GB",
+     "desc": "1440p 流畅，主流玩家主力档",
+     "gpus": ["RTX 5060 Ti 16GB", "RTX 5060", "RTX 3070", "RTX 4070",
+              "RX 9060 XT 16GB", "RX 7800 XT", "RX 6700 XT"]},
+    {"key": "high", "label": "高配",
+     "example": "R7 9800X3D + RTX 5080 + 32GB",
+     "desc": "4K / 1440p 高帧，追求极致",
+     "gpus": ["RTX 5080", "RTX 5070 Ti", "RTX 5070", "RTX 4090", "RTX 4080",
+              "RTX 3080", "RX 9070 XT", "RX 7900 XTX", "RX 9070"]},
+]
+SAMPLES_CACHE = os.path.join(HERE, "lab_samples.json")
+REC_CACHE = os.path.join(HERE, "config_recommend.json")
+SAMPLES_URL = "https://portwatch-vi.xyz/api/lab/samples"
+
+
+def _norm_hw(s):
+    return (s or "").strip().lower().replace("geforce ", "").replace("radeon ", "")
+
+
+def fetch_config_recommend():
+    """抓 PortWatch Lab 原始样本，按三档配置重算推荐。
+    每次都重新抓取，保证推荐跟得上数据变化。"""
+    raw = None
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(SAMPLES_URL, headers={
+                "User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+            raw = urllib.request.urlopen(req, timeout=45).read()
+            json.loads(raw)          # 校验完整性
+            break
+        except Exception as ex:
+            raw = None
+            if attempt == 2:
+                print(f"    [config] 样本抓取失败: {str(ex)[:50]}")
+            time.sleep(2 + attempt)
+    if raw is None:
+        # 退回本地缓存，不至于让推荐区变空
+        if os.path.exists(SAMPLES_CACHE):
+            raw = open(SAMPLES_CACHE, "rb").read()
+            print("    [config] 使用本地样本缓存")
+        else:
+            print("    [config] 无可用样本，跳过推荐")
+            return None
+
+    open(SAMPLES_CACHE, "wb").write(raw)
+    d = json.loads(raw)
+    gpus, cpus = d["gpus"], d["cpus"]
+
+    rows = []
+    for b in d["builds"]:
+        for mode, arr in (b.get("modes") or {}).items():
+            for x in arr:
+                if len(x) < 6 or x[5] is None:
+                    continue
+                if not (0 <= x[0] < len(gpus) and 0 <= x[1] < len(cpus)):
+                    continue
+                rows.append({
+                    "build": b["name"], "gpu": gpus[x[0]], "cpu": cpus[x[1]],
+                    "ram": x[2], "fps": float(x[5]),
+                    "low": (float(x[6]) if x[6] is not None else None),
+                })
+
+    out = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "samples": len(rows), "tiers": []}
+
+    for tier in CONFIG_TIERS:
+        gset = set(_norm_hw(g) for g in tier["gpus"])
+        agg = {}
+        for r in rows:
+            if _norm_hw(r["gpu"]) in gset:
+                agg.setdefault(r["build"], []).append(r)
+
+        scored = []
+        for build, rs in agg.items():
+            fps_list = sorted(x["fps"] for x in rs)
+            n = len(fps_list)
+            if n < 5:
+                continue
+            med = fps_list[n // 2]
+            lows = [x["low"] for x in rs if x["low"]]
+            stab = (sorted(lows)[len(lows) // 2] / med) if lows and med else 0.7
+            stab = min(1.0, max(0.0, stab))
+            trust = min(1.0, math.log(n + 1) / math.log(101))
+            scored.append({
+                "build": build, "med": round(med, 1), "lo": round(fps_list[0], 1),
+                "n": n, "stab": round(stab * 100),
+                "score": round(med * 0.45 + stab * 30 * 0.25 + trust * 30 * 0.30, 1),
+            })
+        scored.sort(key=lambda x: -x["score"])
+        covered = [g for g in tier["gpus"]
+                   if any(_norm_hw(r["gpu"]) == _norm_hw(g) for r in rows)]
+        out["tiers"].append({
+            "key": tier["key"], "label": tier["label"], "example": tier["example"],
+            "desc": tier["desc"], "covered": covered, "top": scored[:3],
+        })
+        print(f"    [config] {tier['label']}: " +
+              " / ".join(f"{s['build']} {s['med']}fps" for s in scored[:3]))
+
+    try:
+        json.dump(out, open(REC_CACHE, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    except Exception:
+        pass
+    print(f"    [config] 共 {len(rows)} 条样本，已重算三档推荐")
     return out
 
 
@@ -1659,7 +1772,7 @@ setTimeout(function(){checkVersion(false)},2000);
   }catch(e){}
 })();
 </script>
-</body></body></html>"""
+</body></html>"""
 
 def main():
     print("[1/3] 下载数据...")
@@ -1754,12 +1867,21 @@ def main():
     rel_payload = json.dumps(releases, ensure_ascii=False, separators=(",", ":"))
     hub_payload = json.dumps(gtahub, ensure_ascii=False, separators=(",", ":"))
     traffic_payload = json.dumps(traffic, ensure_ascii=False, separators=(",", ":"))
-    cfg_path = os.path.join(HERE, "config_recommend.json")
-    if os.path.exists(cfg_path):
-        config_payload = open(cfg_path, encoding="utf-8").read().strip()
-    else:
-        config_payload = '{"tiers":[],"samples":0}'
-        print("  [警告] config_recommend.json 不存在")
+    # 配置推荐：每次生成都重新抓样本并重算，保证推荐跟着数据更新
+    print("  [config] 重算配置推荐...")
+    try:
+        rec = fetch_config_recommend()
+        if rec:
+            config_payload = json.dumps(rec, ensure_ascii=False, separators=(",", ":"))
+        else:
+            cfg_path = os.path.join(HERE, "config_recommend.json")
+            config_payload = (open(cfg_path, encoding="utf-8").read().strip()
+                              if os.path.exists(cfg_path) else '{"tiers":[],"samples":0}')
+    except Exception as ex:
+        print(f"  [警告] 推荐计算失败: {str(ex)[:60]}")
+        cfg_path = os.path.join(HERE, "config_recommend.json")
+        config_payload = (open(cfg_path, encoding="utf-8").read().strip()
+                          if os.path.exists(cfg_path) else '{"tiers":[],"samples":0}')
     bw_payload = json.dumps(buildwatch, ensure_ascii=False, separators=(",", ":"))
     html = (TEMPLATE.replace("__SNAPSHOT__", payload)
                     .replace("__PRETRANS__", pretrans_payload)
