@@ -111,6 +111,33 @@ def _gh_api(url, token=None):
     return json.loads(urllib.request.urlopen(req, timeout=12).read().decode("utf-8"))
 
 
+def fetch_traffic(token=None, owner="gu1921859237-commits", repo="gta6-port-cn"):
+    """读取 GitHub 仓库最近 14 天的访问/克隆统计（Traffic API，需 push 权限 token）。
+    无 token 或权限不足时返回空字典，页面会显示占位。"""
+    if not token:
+        return {}
+    out = {"days": 14}
+    try:
+        v = _gh_api(f"https://api.github.com/repos/{owner}/{repo}/traffic/views", token)
+        out["views"] = v.get("count", 0)
+        out["uniques"] = v.get("uniques", 0)
+        out["updatedAt"] = v.get("timestamp") or ""
+    except Exception as ex:
+        print(f"    [traffic] views 失败: {str(ex)[:50]}")
+    try:
+        c = _gh_api(f"https://api.github.com/repos/{owner}/{repo}/traffic/clones", token)
+        out["clones"] = c.get("count", 0)
+    except Exception as ex:
+        print(f"    [traffic] clones 失败: {str(ex)[:50]}")
+    if out.get("updatedAt"):
+        try:
+            dt = datetime.datetime.fromisoformat(out["updatedAt"].replace("Z", "+00:00"))
+            out["updated"] = dt.strftime("%m-%d %H:%M") + " UTC"
+        except Exception:
+            out["updated"] = ""
+    return out
+
+
 def fetch_releases(community, token=None):
     """抓取排行榜前 N 个项目的 GitHub Releases（最多保留最新 3 个）。
     返回 {repo: [{tag, at, url}, ...]}，按发布时间倒序。
@@ -442,6 +469,28 @@ body>.wrap::before{
 h1{font-size:24px;margin-bottom:6px}h1 span{background:linear-gradient(90deg,var(--cyan),var(--purple));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{color:var(--sub);font-size:12.5px;max-width:min(560px,56%)}.hero .stamp{font-size:11px;color:#6f7d96;margin-top:8px}.hero .stamp b{color:var(--cyan)}
 .toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+/* ===== 访问量观察（仅创作者版） ===== */
+.visits{
+  display:flex;gap:11px;flex-wrap:wrap;align-items:center;
+  background:var(--glass);border:1px solid var(--line);border-radius:11px;
+  padding:9px 15px;margin-bottom:14px;font-size:11px;color:var(--sub);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.visits .vs-item{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.visits .vs-item b{
+  color:var(--cyan);font-size:14px;font-weight:800;
+  font-variant-numeric:tabular-nums;letter-spacing:.3px;
+}
+.visits .vs-sep{color:#3a4761;font-size:12px}
+.visits .vs-note{margin-left:auto;font-size:9.5px;color:#5f6c85;white-space:nowrap}
+.visits .vs-note.ok{color:var(--green)}
+.visits .vs-note.err{color:var(--amber)}
+.visits .vs-badge{height:17px;vertical-align:-4px;margin-left:5px;border-radius:3px}
+@media(max-width:640px){
+  .visits{gap:8px;padding:8px 12px;font-size:10.5px}
+  .visits .vs-item b{font-size:13px}
+  .visits .vs-note{margin-left:0;width:100%}
+}
 .btn{font-size:12px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:9px;padding:8px 14px;transition:.2s}
 .btn:hover{border-color:var(--cyan);color:var(--cyan)}
 .btn.primary{background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(165,91,255,.16));border-color:rgba(0,212,255,.4);color:var(--cyan);font-weight:600}
@@ -645,6 +694,19 @@ footer{text-align:center;color:#4f5b73;font-size:10px;margin-top:20px}
   <span class="sync owner-only"><span class="live-dot" id="dot"></span><span id="syncTxt">等待更新…</span></span>
 </div>
 
+<div class="visits owner-only" id="visitsBox">
+  <span class="vs-item">👁 页面访问
+    <img class="vs-badge" src="https://hits.sh/gu1921859237-commits.github.io/gta6-port-cn.svg?label=views&color=00d4ff" alt="页面访问量" loading="lazy">
+  </span>
+  <span class="vs-sep">·</span>
+  <span class="vs-item">📦 仓库浏览 <b id="vsRepoViews">—</b></span>
+  <span class="vs-sep">·</span>
+  <span class="vs-item">👤 独立访客 <b id="vsUniq">—</b></span>
+  <span class="vs-sep">·</span>
+  <span class="vs-item">⬇ 克隆 <b id="vsClones">—</b></span>
+  <span class="vs-note" id="vsNote">数据加载中…</span>
+</div>
+
 <div class="notice owner-only"><b>✅ 全中文内置：</b>无需网页嵌入，打开即见，不会白屏。<b>已默认中文显示</b>；点右上按钮可切换查看英文原文。</div>
 
 <div class="layout">
@@ -705,6 +767,7 @@ var SNAPSHOT = __SNAPSHOT__;
 var DATA = JSON.parse(JSON.stringify(SNAPSHOT));
 var RELEASES = __RELEASES__;
 var GTAHUB = __GTAHUB__;
+var TRAFFIC = __TRAFFIC__;
 DATA.releases = RELEASES;
 
 /* ===== 工具函数 ===== */
@@ -1195,6 +1258,32 @@ setInterval(function(){checkVersion(false)},15*60*1000);
 // 首次检测（延迟 2 秒，避免阻塞首屏）
 setTimeout(function(){checkVersion(false)},2000);
 </script>
+<!-- 访问量观察：仅创作者版显示（访客版自动跳过） -->
+<script>
+(function(){
+  try{
+    if(document.body.classList.contains('share-mode')) return;   /* 访客版不显示 */
+    var note=document.getElementById('vsNote');
+    var T=(typeof TRAFFIC==='object'&&TRAFFIC)?TRAFFIC:null;
+    function setNum(id,v){
+      var el=document.getElementById(id);
+      if(!el) return;
+      if(v==null || v===''){ el.textContent='—'; return; }
+      el.textContent=Number(v).toLocaleString();
+    }
+    if(T && (T.views!=null || T.uniques!=null)){
+      setNum('vsRepoViews',T.views);
+      setNum('vsUniq',T.uniques);
+      setNum('vsClones',T.clones);
+      var days=T.days?('近 '+T.days+' 天'):'';
+      if(note){ note.textContent='GitHub 仓库流量 · '+days+(T.updated?' · '+T.updated:''); note.className='vs-note ok'; }
+    }else{
+      setNum('vsRepoViews',null); setNum('vsUniq',null); setNum('vsClones',null);
+      if(note){ note.textContent='仓库流量需 GITHUB_TOKEN（Actions 中自动启用）'; note.className='vs-note'; }
+    }
+  }catch(e){}
+})();
+</script>
 </body></html>"""
 
 def main():
@@ -1265,14 +1354,28 @@ def main():
         print(f"  [警告] GTAHUB 抓取失败: {str(ex)[:60]}")
         gtahub = {"updated": "", "repos": []}
 
+    # 访问量观察：GitHub 仓库流量（需要 GITHUB_TOKEN）
+    print("  [traffic] 读取访问统计...")
+    try:
+        traffic = fetch_traffic(os.environ.get("GITHUB_TOKEN"))
+        if traffic.get("views") is not None:
+            print(f"    [traffic] 浏览 {traffic.get('views')} / 访客 {traffic.get('uniques')} / 克隆 {traffic.get('clones')}")
+        else:
+            print("    [traffic] 无 token 或无权限，跳过")
+    except Exception as ex:
+        print(f"  [警告] 流量读取失败: {str(ex)[:60]}")
+        traffic = {}
+
     payload = json.dumps(snap, ensure_ascii=False, separators=(",", ":"))
     pretrans_payload = json.dumps(trans, ensure_ascii=False, separators=(",", ":"))
     rel_payload = json.dumps(releases, ensure_ascii=False, separators=(",", ":"))
     hub_payload = json.dumps(gtahub, ensure_ascii=False, separators=(",", ":"))
+    traffic_payload = json.dumps(traffic, ensure_ascii=False, separators=(",", ":"))
     html = (TEMPLATE.replace("__SNAPSHOT__", payload)
                     .replace("__PRETRANS__", pretrans_payload)
                     .replace("__RELEASES__", rel_payload)
-                    .replace("__GTAHUB__", hub_payload))
+                    .replace("__GTAHUB__", hub_payload)
+                    .replace("__TRAFFIC__", traffic_payload))
     open(OUT, "w", encoding="utf-8").write(html)
     print(f"[OK] {OUT} ({len(html)} 字符)")
 
