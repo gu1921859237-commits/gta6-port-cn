@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-GTA6 中文看板生成器（自包含单文件 · 可分享 · 15分钟自动更新 · 汉化按钮）
+GTA6 中文看板生成器（自包含单文件 · 可分享 · 访问时更新 · 汉化按钮）
 数据源：PortWatch（community/tracker/mods/pinned，每 3 小时 scout 刷新）
 用法：python generate_tracker.py → 生成 gta6-port-tracker.html
-生成的 HTML 内嵌全部数据快照（分享出去打开即看），前端每 15 分钟经多代理尝试更新，
+生成的 HTML 内嵌全部数据快照（分享出去打开即看），后台定时重建、前端每次访问检测一次，
 失败则保留内嵌数据。汉化按钮使用生成时预翻译的中文（内嵌），手机端无需联网。
 """
 import json, os, re, urllib.request, urllib.parse, datetime, time
@@ -567,13 +567,13 @@ h2,.sd-head{font-size:18px;letter-spacing:.2px;line-height:1.4;font-weight:720;d
   <span class="vs-note" id="vsNote">数据加载中…</span>
 </div>
 
-<p class="owner-only">数据来自 PortWatch 社区实测（每 3 小时刷新）。本页已内嵌完整数据快照，分享出去打开即看中文；联网时每 15 分钟自动检测更新。</p>
+<p class="owner-only">数据来自 PortWatch 社区实测（每 3 小时刷新）。本页已内嵌完整数据快照，分享出去打开即看中文；数据后台定时构建，每次打开页面自动取最新版。</p>
 <p id="stamp2">—</p><div class="notice owner-only"><b>全中文内置</b> · 无需网页嵌入，打开即见，不会白屏。已默认中文显示，点右上按钮可切换查看英文原文。</div>
 <div class="owner-only">
 <div class="sec">说明 <small>分享与更新</small></div>
 <div class="listbox"><ul>
   <li><b>分享：</b>把本 HTML 文件发给别人，双击打开即可看到完整中文数据（无需服务器）。</li>
-  <li><b>自动更新：</b>页面每 15 分钟检测同源 version.json，发现新数据会自动刷新。</li>
+  <li><b>数据更新：</b>后台定时构建最新数据；每次访问页面时检测一次 version.json，有新版会自动刷新。</li>
   <li><b>强制刷新：</b>在生成端运行 <code>python generate_tracker.py</code> 重新生成。</li>
   <li><b>两种模式：</b>本页为自己看版本；在网址后加 <code>?share=1</code> 即为访客版（署名大白兔，隐藏说明）。</li>
 </ul></div>
@@ -588,7 +588,7 @@ h2,.sd-head{font-size:18px;letter-spacing:.2px;line-height:1.4;font-weight:720;d
 <section aria-label="可玩度与倒计时" class="overview" id="overview"></section>
 <div class="layout"><div class="stack feed">
 <section id="race" class="race block">
-<h2>实时排行榜 <small class="owner-only">社区实测分 · 每 15 分钟自动更新</small><small class="share-only">数据每 15 分钟更新</small></h2>
+<h2>实时排行榜 <small class="owner-only">社区实测分 · 每次访问取最新</small><small class="share-only">每次访问取最新数据</small></h2>
 <div class="tabs" id="boardTabs" role="group" aria-label="切换榜单"></div>
 <div class="board" id="board"></div>
 </section>
@@ -1572,9 +1572,8 @@ function applyMode(){
 /* ===== 初始化 ===== */
 applyMode();
 renderAll();
-setDot('','每 5 分钟检测新数据');
-setInterval(function(){checkVersion(false)},5*60*1000);   /* 每 5 分钟检测新数据 */
-// 首次检测（延迟 2 秒，避免阻塞首屏）
+setDot('','每次访问检测新数据');
+// 只在页面加载时检测一次：有新版则提示，不做后台定时轮询
 setTimeout(function(){checkVersion(false)},2000);
 </script>
 <!-- 访问量观察：仅创作者版显示（访客版自动跳过） -->
