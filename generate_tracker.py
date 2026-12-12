@@ -392,15 +392,22 @@ body>.wrap::before{
 /* ===== 主角人像装饰（不遮挡文字） ===== */
 .hero-deco{
   position:absolute;right:0;top:0;bottom:0;
-  width:min(620px,52%);height:100%;
-  object-fit:cover;object-position:right center;
+  width:min(640px,54%);height:100%;
+  object-fit:cover;object-position:62% 34%;
   opacity:.96;pointer-events:none;z-index:0;
   border-radius:0 18px 18px 0;
 }
 .hero-deco-shade{
   position:absolute;right:0;top:0;bottom:0;
-  width:min(620px,52%);pointer-events:none;z-index:0;
-  background:linear-gradient(90deg,rgba(7,10,18,.86) 0%,rgba(7,10,18,.38) 28%,transparent 56%);
+  width:min(640px,54%);pointer-events:none;z-index:0;
+  background:linear-gradient(90deg,
+    rgba(9,12,20,.97) 0%,
+    rgba(9,12,20,.90) 10%,
+    rgba(9,12,20,.68) 26%,
+    rgba(9,12,20,.40) 42%,
+    rgba(9,12,20,.16) 58%,
+    rgba(9,12,20,.04) 72%,
+    transparent 86%);
 }
 .hero>:not(.hero-deco):not(.hero-deco-shade){position:relative;z-index:1}
 .hero-logo{
