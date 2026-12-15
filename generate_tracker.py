@@ -1277,33 +1277,33 @@ function renderBuildWatchBoard(){
     box.innerHTML='<div class="gh-head">⚠️ BuildWatch 数据暂未抓取到，稍后自动更新。</div>';
     return;
   }
-  var nv=[], amd=[];
-  ps.forEach(function(p){
-    var v=p.vendor||[];
-    if(v.indexOf('NVIDIA')>=0) nv.push(p);
-    if(v.indexOf('AMD')>=0) amd.push(p);
-  });
-  var topAll=ps[0].score||100;
-
-  /* 只保留筛选 + 来源说明 */
-  var head='<div class="bw-head">';
-  head+='<div class="bw-src">数据来自 <a href="https://buildwatch.online/" target="_blank" rel="noopener">buildwatch.online</a>'+
-        ' · 共 '+ps.length+' 个构建 · 更新于 '+esc(fmtMD(d.updated)+' '+fmtAgo(d.updated))+'</div>';
-  head+='<div class="bw-filters">'+
-    '<button class="bw-f '+(bwFilter==='all'?'on':'')+'" data-f="all">全部 '+ps.length+'</button>'+
-    '<button class="bw-f '+(bwFilter==='nvidia'?'on':'')+'" data-f="nvidia">NVIDIA '+nv.length+'</button>'+
-    '<button class="bw-f '+(bwFilter==='amd'?'on':'')+'" data-f="amd">AMD '+amd.length+'</button>'+
-  '</div></div>';
-
-  /* 分离：已发布 vs 闭源未发布 */
+  /* 分离：已发布 vs 闭源未发布（闭源不参与排名，也不计入按钮数量） */
   function isReleased(p){
     return !p.comingSoon && (p.status||'') !== 'Private';
   }
   var releasedPs = ps.filter(isReleased);
   var unrelPs = ps.filter(function(p){ return !isReleased(p); });
 
-  var srcList = bwFilter==='nvidia'?nv : bwFilter==='amd'?amd : ps;
-  var list = srcList.filter(isReleased);
+  var nv=[], amd=[];
+  releasedPs.forEach(function(p){
+    var v=p.vendor||[];
+    if(v.indexOf('NVIDIA')>=0) nv.push(p);
+    if(v.indexOf('AMD')>=0) amd.push(p);
+  });
+  var topAll = releasedPs.length ? Math.max.apply(null, releasedPs.map(function(x){return x.score||0;})) : 100;
+
+  /* 只保留筛选 + 来源说明 */
+  var head='<div class="bw-head">';
+  head+='<div class="bw-src">数据来自 <a href="https://buildwatch.online/" target="_blank" rel="noopener">buildwatch.online</a>'+
+        ' · 共 '+releasedPs.length+' 个构建 · 更新于 '+esc(fmtMD(d.updated)+' '+fmtAgo(d.updated))+'</div>';
+  head+='<div class="bw-filters">'+
+    '<button class="bw-f '+(bwFilter==='all'?'on':'')+'" data-f="all">全部 '+releasedPs.length+'</button>'+
+    '<button class="bw-f '+(bwFilter==='nvidia'?'on':'')+'" data-f="nvidia">NVIDIA '+nv.length+'</button>'+
+    '<button class="bw-f '+(bwFilter==='amd'?'on':'')+'" data-f="amd">AMD '+amd.length+'</button>'+
+  '</div></div>';
+
+  var srcList = bwFilter==='nvidia'?nv : bwFilter==='amd'?amd : releasedPs;
+  var list = srcList;
 
   var html=head+'<div class="thead"><span>#</span><span>项目 / 状态</span><span>分数</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
 
