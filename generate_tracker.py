@@ -125,6 +125,122 @@ REL_CACHE = os.path.join(HERE, "releases.json")
 REL_TTL = 180          # 缓存 3 分钟：版本变化快，短缓存避免显示旧版本
 REL_MAX_BUILDS = 12    # 只抓排行榜前 12 名，控制 API 配额
 
+# PortWatch 官网主榜口径（与 portwatch-vi.xyz 的 app.js/lab-engine.js 保持一致）：
+# - 只收 status=testing 的构建，且不在 tracker.json 的 nukedBuilds 名单里（labBuilds）
+# - 某 RT 模式要计入主榜，必须有 >=25 名测试者，且该模式可玩三部分都有实测
+#   （perf=fps、render=render、memory=vramGb/ramGb，或对应 need=0）（modeCounts）
+PW_LAB_MIN_TESTERS = 25
+PW_LADDER_SHARE = 30
+PW_PART_FIELDS = {"perf": ["fps"], "render": ["render"], "memory": ["vramGb", "ramGb"]}
+
+
+def _pw_num(v):
+    if v is None or v == "":
+        return False
+    try:
+        float(v)
+        return True
+    except Exception:
+        return False
+
+
+def _pw_mode_entry(build, mode):
+    m = (build.get("modes") or {}).get(mode)
+    if m and m.get("lab"):
+        return m
+    if build.get("rt") == mode and build.get("lab"):
+        return build
+    if m:
+        return {"lab": {"playable": (m.get("score") or 0) >= PW_LADDER_SHARE},
+                "gta": {"fps": m.get("fps"), "render": m.get("render")}}
+    return None
+
+
+def _pw_mode_testers(build, mode):
+    m = (build.get("modes") or {}).get(mode)
+    if build.get("rt") == mode:
+        v = (m.get("testers") if m else None)
+        if v is None:
+            v = build.get("testers")
+        return v or 0
+    return (m.get("testers") if m else 0) or 0
+
+
+def _pw_mode_missing(build, mode):
+    m = _pw_mode_entry(build, mode)
+    if not m or not ((m.get("lab") or {}).get("playable")):
+        return []
+    out = []
+    for part, fields in PW_PART_FIELDS.items():
+        gta = m.get("gta") or {}
+        present = any(_pw_num(gta.get(f)) for f in fields)
+        need = (m.get("need") or {}).get(part)
+        if not (present or need == 0):
+            out.append(part)
+    return out
+
+
+def _pw_mode_counts(build, mode):
+    if mode not in ("on", "off"):
+        return _pw_mode_counts(build, "on") or _pw_mode_counts(build, "off")
+    return _pw_mode_testers(build, mode) >= PW_LAB_MIN_TESTERS and not _pw_mode_missing(build, mode)
+
+
+def pw_official_rows(community, tracker=None):
+    """按官网 labViews 口径返回 [(id, build, 分数, 模式, 分模式测试人数), ...]，按分数降序。
+
+    与官方法一致性：每个构建取计入主榜的模式中分数最高的一个；同分看测试人数。
+    modeCounts 判定通过的模式才入榜；status 非 testing 或被 nuked 的构建不入榜。
+    """
+    nuked = set()
+    if tracker:
+        for n in tracker.get("nukedBuilds") or []:
+            if isinstance(n, dict) and n.get("lab"):
+                nuked.add(n["lab"])
+    ranked = []
+    for bid, b in (community.get("builds") or {}).items():
+        if (b.get("status") or "testing") != "testing" or bid in nuked:
+            continue
+        candidates = []
+        for mode in ("on", "off"):
+            m = (b.get("modes") or {}).get(mode)
+            if b.get("rt") == mode:
+                view = b
+                score = (view.get("lab") or {}).get("score")
+            elif m and (m.get("testers") or 0) > 0:
+                if m.get("lab"):
+                    view = {**b, **m, "rt": mode}
+                    score = (m.get("lab") or {}).get("score")
+                else:
+                    # 官网 short 视图：只有 score/testers/fps/render，memory未知
+                    view = {**b, "rt": mode, "testers": m.get("testers"),
+                            "gta": {"fps": m.get("fps"), "render": m.get("render")},
+                            "lab": {"score": m.get("score"),
+                                    "playable": (m.get("score") or 0) >= PW_LADDER_SHARE}}
+                    score = m.get("score")
+            else:
+                continue
+            if score is None:
+                continue
+            candidates.append((mode, score, _pw_mode_testers(b, mode), view))
+        counts = [c for c in candidates if _pw_mode_counts(b, c[0])]
+        if not counts:
+            continue
+        counts.sort(key=lambda c: (-c[1], -c[2]))
+        mode, score, testers, view = counts[0]
+        ranked.append((bid, view, score, mode, testers))
+    ranked.sort(key=lambda x: (-x[2], -x[4]))
+    if ranked:
+        return ranked
+    # 旧数据兜底：没有 modes 时按原 lab.score 排序（仅在官网口径为空时启用）
+    legacy = []
+    for bid, b in (community.get("builds") or {}).items():
+        s = (b.get("lab") or {}).get("score") or 0
+        if s > 0:
+            legacy.append((bid, b, s, b.get("rt") or "", b.get("testers") or 0))
+    legacy.sort(key=lambda x: (-x[2], -x[4]))
+    return legacy
+
 
 def _gh_api(url, token=None):
     req = urllib.request.Request(url, headers={
@@ -170,7 +286,7 @@ def fetch_traffic(token=None, owner="gu1921859237-commits", repo="gta6-port-cn")
 BUILDWATCH_CACHE_DATA = {}
 
 
-def fetch_releases(community, token=None):
+def fetch_releases(community, token=None, tracker=None):
     """抓取排行榜前 N 个项目的 GitHub Releases（最多保留最新 3 个）。
     返回 {repo: [{tag, at, url}, ...]}，按发布时间倒序。
     带 15 分钟缓存，避免超 GitHub API 限流。"""
@@ -222,14 +338,8 @@ def fetch_releases(community, token=None):
                 seen.add(r)
                 repos.append(r)
 
-    rows = []
-    for k, v in (community.get("builds") or {}).items():
-        score = (v.get("lab") or {}).get("score") or 0
-        if score > 0:
-            rows.append((k, v, score))
-    rows.sort(key=lambda r: -r[2])
-    for k, v, score in rows[:REL_MAX_BUILDS]:
-        add_repo(v.get("repo"))
+    for bid, view, score, mode, testers in pw_official_rows(community, tracker)[:REL_MAX_BUILDS]:
+        add_repo(view.get("repo"))
 
     # BuildWatch 榜：按分数排序，取前 12 个有 GitHub 仓库的项目
     bw = BUILDWATCH_CACHE_DATA.get("projects") if isinstance(BUILDWATCH_CACHE_DATA, dict) else None
@@ -912,10 +1022,86 @@ function applyTranslation(){
 }
 
 /* ===== 渲染 ===== */
+/* PortWatch 官网主榜口径（与官网 app.js/lab-engine.js 一致）：
+   只收 status=testing、未被 nuked 的构建；某 RT 模式须 >=25 名测试者且
+   fps/render/显存内存三项测全（或对应 need=0）才计入主榜。 */
+var PW_MIN_TESTERS=25, PW_LADDER_SHARE=30;
+var PW_PART_FIELDS={perf:['fps'],render:['render'],memory:['vramGb','ramGb']};
+function pwHasNum(v){if(v==null||v==='')return false;return isFinite(Number(v));}
+function pwModeEntry(b,mode){
+  var m=(b.modes||{})[mode];
+  if(m&&m.lab)return m;
+  if(b.rt===mode&&b.lab)return b;
+  if(m)return {lab:{playable:(m.score||0)>=PW_LADDER_SHARE},gta:{fps:m.fps,render:m.render}};
+  return null;
+}
+function pwModeTesters(b,mode){
+  var m=(b.modes||{})[mode];
+  if(b.rt===mode){
+    var v=(m&&m.testers!=null)?m.testers:b.testers;
+    return v||0;
+  }
+  return (m&&m.testers)||0;
+}
+function pwModeMissing(b,mode){
+  var m=pwModeEntry(b,mode);
+  if(!m||!(m.lab&&m.lab.playable))return [];
+  var out=[];
+  for(var part in PW_PART_FIELDS){
+    var fields=PW_PART_FIELDS[part],gta=m.gta||{},present=false;
+    for(var i=0;i<fields.length;i++){if(pwHasNum(gta[fields[i]])){present=true;break;}}
+    if(!present&&!((m.need||{})[part]===0))out.push(part);
+  }
+  return out;
+}
+function pwModeCounts(b,mode){
+  if(mode!=='on'&&mode!=='off')return pwModeCounts(b,'on')||pwModeCounts(b,'off');
+  return pwModeTesters(b,mode)>=PW_MIN_TESTERS&&pwModeMissing(b,mode).length===0;
+}
+function pwOfficialRows(){
+  var nuked={};
+  ((DATA.tracker&&DATA.tracker.nukedBuilds)||[]).forEach(function(n){if(n&&n.lab)nuked[n.lab]=1;});
+  var builds=DATA.community.builds||{},ranked=[];
+  for(var k in builds){
+    var b=builds[k];
+    if(((b.status||'testing')!=='testing')||nuked[k])continue;
+    var cands=[];
+    ['on','off'].forEach(function(mode){
+      var m=(b.modes||{})[mode],view=null,score=null;
+      if(b.rt===mode){
+        view=Object.assign({},b,{testers:(m&&m.testers!=null)?m.testers:b.testers});
+        score=(view.lab||{}).score;
+      }else if(m&&(m.testers>0)){
+        if(m.lab){
+          view=Object.assign({},b,m,{rt:mode});
+          score=(m.lab||{}).score;
+        }else{
+          view=Object.assign({},b,{rt:mode,testers:m.testers,
+            gta:{fps:m.fps,render:m.render},
+            lab:{score:m.score,playable:(m.score||0)>=PW_LADDER_SHARE}});
+          score=m.score;
+        }
+      }
+      if(view&&score!=null)cands.push({mode:mode,score:score,testers:pwModeTesters(b,mode),view:view});
+    });
+    var counts=cands.filter(function(c){return pwModeCounts(b,c.mode);});
+    if(!counts.length)continue;
+    counts.sort(function(a,b2){return b2.score-a.score||b2.testers-a.testers;});
+    ranked.push({k:k,v:counts[0].view,s:counts[0].score,mode:counts[0].mode,testers:counts[0].testers});
+  }
+  ranked.sort(function(a,b){return b.s-a.s||b.testers-a.testers;});
+  if(ranked.length)return ranked;
+  var legacy=[];
+  for(var k2 in builds){
+    var b2=builds[k2],s2=((b2.lab||{}).score)||0;
+    if(s2>0)legacy.push({k:k2,v:b2,s:s2,mode:b2.rt||'',testers:b2.testers||0});
+  }
+  legacy.sort(function(a,b){return b.s-a.s||b.testers-a.testers;});
+  return legacy;
+}
+
 function renderKpis(){
-  var d=DATA.community, builds=d.builds||{}, rows=[];
-  for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)rows.push({k:k,v:b,s:s})}
-  rows.sort(function(a,b){return b.s-a.s});
+  var d=DATA.community, rows=pwOfficialRows();
   var top=rows[0];
 
   /* 各来源更新时间 */
@@ -1033,9 +1219,7 @@ function renderBoard(){
   if(boardTab==='gtahub'){ renderHubBoard(); return; }
   if(boardTab==='buildwatch'){ renderBuildWatchBoard(); return; }
   if(boardTab==='private'){ renderPrivateBoard(); return; }
-  var d=DATA.community, builds=d.builds||{}, rows=[];
-  for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)rows.push({k:k,v:b,s:s})}
-  rows.sort(function(a,b){return b.s-a.s});
+  var rows=pwOfficialRows();
   var h='<div class="thead"><span>#</span><span>项目 / 状态</span><span>进度</span><span>进度条</span><span>帧率</span><span style="text-align:right">链接</span></div>';
 
   var NOW=Date.now();
@@ -1084,7 +1268,7 @@ function renderBoard(){
           if(x.at){
             var dd=new Date(x.at);
             if(!isNaN(dd.getTime())){
-              when=(''+dd.getMonth()+1).padStart(2,'0')+'-'+(''+dd.getDate()).padStart(2,'0');
+              when=String(dd.getMonth()+1).padStart(2,'0')+'-'+String(dd.getDate()).padStart(2,'0');
             }
           }
           var href=x.url||repo||'#';
@@ -1149,7 +1333,7 @@ function fmtMD(iso){
 }
 
 function renderBoardTabs(){
-  var pw=(DATA.community.builds?Object.keys(DATA.community.builds).length:0);
+  var pw=pwOfficialRows().length;
   var hub=((GTAHUB&&GTAHUB.repos)||[]).length;
   var el=document.getElementById('boardTabs');
   if(!el)return;
@@ -1608,12 +1792,9 @@ function renderVoices(){
       when:p.updated||''});
   }
 
-  /* ② 测试者实测反馈（取前3个构建的社区实测统计） */
-  var builds=DATA.community.builds||{}, arr=[];
-  for(var k in builds){var b=builds[k],lab=b.lab||{},s=lab.score||0;if(s>0)arr.push({k:k,b:b,s:s})}
-  arr.sort(function(x,y){return y.s-x.s});
-  arr.slice(0,3).forEach(function(it){
-    var b=it.b, g=b.gta||{};
+  /* ② 测试者实测反馈（与主榜同口径的前 3 名） */
+  pwOfficialRows().slice(0,3).forEach(function(it){
+    var b=it.v, g=b.gta||{};
     var parts=[];
     if(b.worksShare!=null)parts.push('可用率 '+Math.round(b.worksShare*100)+'%');
     if(b.crashesPerHour!=null){
@@ -1850,6 +2031,7 @@ def main():
             "efforts": d["tracker"].get("efforts"),
             "news": d["tracker"].get("news"),
             "headlines": d["tracker"].get("headlines"),
+            "nukedBuilds": d["tracker"].get("nukedBuilds"),
         },
         "mods": {"mods": d["mods"].get("mods"), "updated": d["mods"].get("updated")},
         "pinned": d["pinned"],
@@ -1890,7 +2072,7 @@ def main():
     # 抓取排行榜项目的版本列表（带缓存）
     print("  [release] 抓取版本信息...")
     try:
-        releases = fetch_releases(snap["community"], os.environ.get("GITHUB_TOKEN"))
+        releases = fetch_releases(snap["community"], os.environ.get("GITHUB_TOKEN"), snap["tracker"])
     except Exception as ex:
         print(f"  [警告] 版本抓取失败: {str(ex)[:60]}")
         releases = {}
