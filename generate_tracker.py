@@ -1950,6 +1950,73 @@ function checkVersion(manual){
     }
   });
 }
+
+/* ===== 主动更新：点击「立即更新」直接拉官网最新三源并原地重渲染 =====
+   优先级：官网直连 -> Jina 网关 -> 同源已发布 JSON。
+   官网接口无 CORS 时，前两条会被浏览器拦截，但不会影响同源兜底。 */
+var LIVE_SOURCES=['community.json','tracker.json','mods.json','pinned.json'];
+var LIVE_ORIGIN='https://portwatch-vi.xyz/data/';
+function liveParse(text){
+  var s=String(text||'');
+  var i=s.indexOf('{');
+  if(i<0)throw new Error('未找到 JSON');
+  return JSON.parse(s.slice(i));
+}
+function fetchLiveJson(url){
+  var routes=[
+    {name:'官网直连',url:url},
+    {name:'网关',url:'https://r.jina.ai/'+url},
+    {name:'同源文件',url:'./'+url.split('/').pop()+'?t='+Date.now()}
+  ];
+  function tryRoute(i){
+    if(i>=routes.length)return Promise.reject(new Error(url+' 全部路线失败'));
+    return fetch(routes[i].url,{cache:'no-store',mode:'cors'})
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})
+      .then(function(t){return liveParse(t);})
+      .catch(function(){return tryRoute(i+1);});
+  }
+  return tryRoute(0);
+}
+var liveUpdating=false;
+function liveRefresh(manual){
+  if(liveUpdating)return Promise.resolve(false);
+  liveUpdating=true;
+  var btn=document.getElementById('btnRefresh');
+  var oldText=btn?btn.textContent:'';
+  function restore(){ liveUpdating=false; if(btn)btn.textContent=oldText||'立即更新'; }
+  if(btn)btn.textContent='更新中…';
+  setDot('','正在拉取官网最新数据…');
+  return Promise.all(LIVE_SOURCES.map(function(name){
+    return fetchLiveJson(LIVE_ORIGIN+name);
+  })).then(function(list){
+    var fresh={
+      community:{updated:list[0].updated,totals:list[0].totals,builds:list[0].builds},
+      tracker:{efforts:list[1].efforts,news:list[1].news,headlines:list[1].headlines,nukedBuilds:list[1].nukedBuilds},
+      mods:{mods:list[2].mods,updated:list[2].updated},
+      pinned:list[3]
+    };
+    var oldUpdated=DATA.community.updated||'';
+    DATA.community=fresh.community;
+    DATA.tracker=fresh.tracker;
+    DATA.mods=fresh.mods;
+    DATA.pinned=fresh.pinned;
+    PAGE_UPDATED=DATA.community.updated||PAGE_UPDATED;
+    renderAll();
+    checkFreshness();
+    var changed=(DATA.community.updated||'')!==oldUpdated;
+    var age=humanAge(dataAgeMinutes(DATA.community.updated));
+    setDot('ok','已更新 · 数据 '+age);
+    if(manual)alert(changed?('已拉取官网最新数据（更新于 '+age+'），页面已刷新。'):('官网数据没有变化，当前数据更新于 '+age+'。'));
+    restore();
+    return true;
+  }).catch(function(err){
+    restore();
+    setDot('err','官网直拉失败，继续显示当前页内数据');
+    if(manual)alert('官网直拉失败，已保留当前页内数据，请稍后再试。');
+    return false;
+  });
+}
+
 function setDot(state,txt){
   var d=document.getElementById('dot');d.className='live-dot '+(state||'');
   document.getElementById('syncTxt').textContent=txt;
@@ -1966,7 +2033,7 @@ document.getElementById('btnTrans').addEventListener('click',function(){
     applyTranslation();
   }
 });
-document.getElementById('btnRefresh').addEventListener('click',function(){checkVersion(true)});
+document.getElementById('btnRefresh').addEventListener('click',function(){liveRefresh(true);});
 
 /* ===== 双模式判定（本人 / 访客） ===== */
 function applyMode(){
@@ -2148,6 +2215,17 @@ def main():
     with open(ver_path, "w", encoding="utf-8") as f:
         json.dump(ver, f, ensure_ascii=False)
     print(f"[OK] {ver_path} (updated={ver['updated']})")
+
+    # 同源发布官网原始四源，供网页主动更新时的兜底拉取（避免只靠内嵌死数据）
+    for _name in ("community.json", "tracker.json", "mods.json", "pinned.json"):
+        _src = os.path.join(HERE, _name)
+        _dst = os.path.join(HERE, _name)
+        if os.path.exists(_src):
+            try:
+                import shutil as _sh
+                _sh.copyfile(_src, _dst)
+            except Exception:
+                pass
 
 if __name__ == "__main__":
     main()
